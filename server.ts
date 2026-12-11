@@ -1,18 +1,175 @@
 import dotenv from 'dotenv';
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import * as db from './server/database.ts';
+import {
+  AdCampaign,
+  AffiliatePartner,
+  Branch,
+  Course,
+  DonationRecord,
+  ReferralRecord,
+  SiteSettings,
+  SocialAccount,
+  StudentRecord,
+  TeacherApplication,
+  WalletTransaction,
+  ZTProduct,
+} from './src/types';
 
 dotenv.config();
+
+const DATA_DIR = path.join(process.cwd(), 'data');
+const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
+const TOKEN_SECRET_FILE = path.join(DATA_DIR, '.token-secret');
+
+interface StoredAdminAuth {
+  email: string;
+  adminName: string;
+  salt: string;
+  hash: string;
+  updatedAt: string;
+}
+
+interface AdminTokenPayload {
+  sub: string;
+  email: string;
+  adminName: string;
+  role: 'owner';
+  exp: number;
+}
+
+function getOrCreateTokenSecret(): string {
+  if (process.env.ADMIN_TOKEN_SECRET && process.env.ADMIN_TOKEN_SECRET.trim().length >= 16) {
+    return process.env.ADMIN_TOKEN_SECRET.trim();
+  }
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (fs.existsSync(TOKEN_SECRET_FILE)) {
+    const existing = fs.readFileSync(TOKEN_SECRET_FILE, 'utf-8').trim();
+    if (existing.length >= 32) return existing;
+  }
+  const generated = crypto.randomBytes(32).toString('hex');
+  fs.writeFileSync(TOKEN_SECRET_FILE, generated, { encoding: 'utf-8', mode: 0o600 });
+  return generated;
+}
+
+const TOKEN_SECRET = getOrCreateTokenSecret();
+
+function readStoredAdminAuth(): StoredAdminAuth | null {
+  try {
+    if (fs.existsSync(ADMIN_AUTH_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, 'utf-8'));
+      if (parsed?.hash && parsed?.salt) return parsed;
+    }
+  } catch {
+    // Ignore malformed file
+  }
+  return null;
+}
+
+function writeStoredAdminAuth(record: StoredAdminAuth): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { encoding: 'utf-8', mode: 0o600 });
+}
+
+function isAdminConfigured(): boolean {
+  const envPass = process.env.ADMIN_PASSCODE?.trim();
+  return Boolean(envPass && envPass.length >= 6) || Boolean(readStoredAdminAuth());
+}
+
+function hashPassword(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+function safeCompareText(a: string, b: string): boolean {
+  const aBuf = Buffer.from(a, 'utf-8');
+  const bBuf = Buffer.from(b, 'utf-8');
+  if (aBuf.length !== bBuf.length) return false;
+  return crypto.timingSafeEqual(aBuf, bBuf);
+}
+
+function signAdminToken(payload: AdminTokenPayload): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyAdminToken(token: string): AdminTokenPayload | null {
+  if (!token || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, providedSig] = parts;
+  const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
+  if (!safeCompareText(providedSig, expectedSig)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as AdminTokenPayload;
+    if (!payload.exp || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req: Request): string {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return '';
+}
+
+function sanitizeHttpUrl(value: unknown, fallback = ''): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // invalid URL
+  }
+  return fallback;
+}
+
+function cleanString(value: unknown, maxLen = 500): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+function cleanPositiveNumber(value: unknown, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return num;
+}
+
+function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  const token = extractBearerToken(req);
+  const payload = verifyAdminToken(token);
+  if (!payload) {
+    return res.status(401).json({
+      success: false,
+      error: 'Admin authentication required. Please sign in to the Admin Portal.',
+    });
+  }
+  (req as Request & { admin?: AdminTokenPayload }).admin = payload;
+  next();
+}
 
 async function startServer() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-  // Trust reverse proxy for HTTPS detection
   app.set('trust proxy', 1);
 
   // Security & HTTPS Readiness Headers
@@ -26,10 +183,10 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   // Search Engine & Crawler Static Direct Endpoints
-  app.get('/robots.txt', (req, res) => {
+  app.get('/robots.txt', (_req, res) => {
     const robotsPath = fs.existsSync(path.join(process.cwd(), 'dist', 'robots.txt'))
       ? path.join(process.cwd(), 'dist', 'robots.txt')
       : path.join(process.cwd(), 'public', 'robots.txt');
@@ -38,7 +195,7 @@ async function startServer() {
     res.sendFile(robotsPath);
   });
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get('/sitemap.xml', (_req, res) => {
     const sitemapPath = fs.existsSync(path.join(process.cwd(), 'dist', 'sitemap.xml'))
       ? path.join(process.cwd(), 'dist', 'sitemap.xml')
       : path.join(process.cwd(), 'public', 'sitemap.xml');
@@ -48,7 +205,7 @@ async function startServer() {
   });
 
   // PWA Manifest and Service Worker Endpoints
-  app.get(['/site.webmanifest', '/manifest.webmanifest'], (req, res) => {
+  app.get(['/site.webmanifest', '/manifest.webmanifest'], (_req, res) => {
     const manifestPath = fs.existsSync(path.join(process.cwd(), 'dist', 'site.webmanifest'))
       ? path.join(process.cwd(), 'dist', 'site.webmanifest')
       : fs.existsSync(path.join(process.cwd(), 'public', 'site.webmanifest'))
@@ -59,7 +216,7 @@ async function startServer() {
     res.sendFile(manifestPath);
   });
 
-  app.get('/sw.js', (req, res, next) => {
+  app.get('/sw.js', (_req, res, next) => {
     const swPath = path.join(process.cwd(), 'dist', 'sw.js');
     if (fs.existsSync(swPath)) {
       res.type('application/javascript; charset=utf-8');
@@ -70,79 +227,170 @@ async function startServer() {
   });
 
   // Initialize Gemini AI Client
-  let aiClient: GoogleGenAI | null = null;
-  if (process.env.GEMINI_API_KEY) {
-    aiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
+  const aiClient = process.env.GEMINI_API_KEY
+    ? new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
         },
-      },
-    });
-  }
+      })
+    : null;
 
   // =========================================================================
   // ADMIN AUTHENTICATION & SECURITY ENDPOINTS
   // =========================================================================
-  const validAdminTokens = new Set<string>();
+  app.get('/api/admin/status', (_req, res) => {
+    res.json({
+      success: true,
+      configured: isAdminConfigured(),
+      envManaged: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+    });
+  });
+
+  app.post('/api/admin/setup', (req, res) => {
+    try {
+      if (isAdminConfigured()) {
+        return res.status(403).json({
+          success: false,
+          error: 'Admin passcode is already configured. Please sign in.',
+        });
+      }
+      const password = cleanString(req.body?.password || req.body?.pin, 128);
+      const email = cleanString(req.body?.email, 120).toLowerCase() || 'mobigags@gmail.com';
+      if (password.length < 8) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please choose an Admin password of at least 8 characters.',
+        });
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      const hash = hashPassword(password, salt);
+      writeStoredAdminAuth({
+        email,
+        adminName: 'Muneeb Ur Rehman',
+        salt,
+        hash,
+        updatedAt: new Date().toISOString(),
+      });
+
+      const exp = Date.now() + 24 * 60 * 60 * 1000;
+      const token = signAdminToken({
+        sub: 'owner',
+        email,
+        adminName: 'Muneeb Ur Rehman',
+        role: 'owner',
+        exp,
+      });
+
+      return res.json({
+        success: true,
+        token,
+        admin: {
+          adminName: 'Muneeb Ur Rehman',
+          email,
+          role: 'owner',
+          expiresAt: new Date(exp).toISOString(),
+        },
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Admin setup failed';
+      return res.status(500).json({ success: false, error: msg });
+    }
+  });
 
   app.post('/api/admin/login', (req, res) => {
     try {
-      const { password, pin, email } = req.body;
-      const cleanEmail = (email || '').trim().toLowerCase();
-      const inputCredential = (password || pin || '').trim();
+      const cleanEmail = cleanString(req.body?.email, 120).toLowerCase();
+      const inputCredential = cleanString(req.body?.password || req.body?.pin, 128);
 
-      // Accepted Owner credentials:
-      // - PIN / EasyPaisa: 03447956085
-      // - Master admin passwords: Shaheen2026!, ShaheenAdmin#1, Admin@2026, or 03447956085
-      const isOwnerPin = inputCredential === '03447956085';
-      const isOwnerPass = inputCredential === 'Shaheen2026!' || inputCredential === 'ShaheenAdmin#1' || inputCredential === 'Admin@2026';
-      const isEmailValid = cleanEmail === '' || cleanEmail === 'mobigags@gmail.com' || cleanEmail.includes('admin') || cleanEmail.includes('shaheen');
+      if (!inputCredential) {
+        return res.status(400).json({ success: false, error: 'Password or security passcode is required.' });
+      }
 
-      if ((isOwnerPin || isOwnerPass) && isEmailValid) {
-        const token = `sza_adm_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-        validAdminTokens.add(token);
-        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-        return res.json({
-          success: true,
-          token,
-          admin: {
-            adminName: 'Muneeb Ur Rehman',
-            email: cleanEmail || 'mobigags@gmail.com',
-            role: 'owner',
-            expiresAt,
-          },
+      if (!isAdminConfigured()) {
+        return res.status(400).json({
+          success: false,
+          needsSetup: true,
+          error: 'Admin security is not initialized yet. Please complete initial Admin Setup.',
         });
       }
 
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid Admin PIN or Password. Enter 03447956085 or Shaheen2026!',
+      let validCred = false;
+      let resolvedEmail = cleanEmail || 'mobigags@gmail.com';
+      let adminName = 'Muneeb Ur Rehman';
+
+      const stored = readStoredAdminAuth();
+      if (stored) {
+        const candidateHash = hashPassword(inputCredential, stored.salt);
+        const emailMatches = !cleanEmail || cleanEmail === stored.email || cleanEmail === 'mobigags@gmail.com';
+        if (emailMatches && safeCompareText(candidateHash, stored.hash)) {
+          validCred = true;
+          resolvedEmail = stored.email;
+          adminName = stored.adminName;
+        }
+      }
+
+      const envPass = process.env.ADMIN_PASSCODE?.trim();
+      if (!validCred && envPass) {
+        const emailAllowed = !cleanEmail || cleanEmail === 'mobigags@gmail.com';
+        if (emailAllowed && safeCompareText(inputCredential, envPass)) {
+          validCred = true;
+        }
+      }
+
+      if (!validCred) {
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid Admin email or password. Access denied.',
+        });
+      }
+
+      const exp = Date.now() + 24 * 60 * 60 * 1000;
+      const token = signAdminToken({
+        sub: 'owner',
+        email: resolvedEmail,
+        adminName,
+        role: 'owner',
+        exp,
       });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || 'Login failed' });
+
+      return res.json({
+        success: true,
+        token,
+        admin: {
+          adminName,
+          email: resolvedEmail,
+          role: 'owner',
+          expiresAt: new Date(exp).toISOString(),
+        },
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Login failed';
+      return res.status(500).json({ success: false, error: msg });
     }
   });
 
   app.post('/api/admin/verify', (req, res) => {
     try {
-      const authHeader = req.headers.authorization;
-      const token = (req.body?.token || (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '')).trim();
-      if (token && validAdminTokens.has(token)) {
+      const token = cleanString(req.body?.token || extractBearerToken(req), 1024);
+      const payload = verifyAdminToken(token);
+      if (payload) {
         return res.json({
           success: true,
           valid: true,
           admin: {
-            adminName: 'Muneeb Ur Rehman',
-            email: 'mobigags@gmail.com',
-            role: 'owner',
+            adminName: payload.adminName,
+            email: payload.email,
+            role: payload.role,
           },
         });
       }
       return res.json({ success: true, valid: false });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Verification error';
+      return res.status(500).json({ success: false, error: msg });
     }
   });
 
@@ -150,8 +398,7 @@ async function startServer() {
   // CLOUD DATABASE & PERSISTENCE REST API ENDPOINTS
   // =========================================================================
 
-  // 1. Full Database Fetch
-  app.get('/api/data', (req, res) => {
+  app.get('/api/data', (_req, res) => {
     try {
       const data = db.getDatabase();
       res.json({
@@ -160,14 +407,13 @@ async function startServer() {
         storage: 'Server Cloud Persistent Store (data/database.json)',
         timestamp: new Date().toISOString(),
       });
-    } catch (error: any) {
-      console.error('API /api/data error:', error);
-      res.status(500).json({ success: false, error: error?.message || 'Failed to fetch database' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to fetch database';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  // 2. Health & Storage Status
-  app.get('/api/health', (req, res) => {
+  app.get('/api/health', (_req, res) => {
     try {
       const currentDb = db.getDatabase();
       res.json({
@@ -184,555 +430,816 @@ async function startServer() {
         },
         serverTime: new Date().toISOString(),
       });
-    } catch (error: any) {
-      res.status(500).json({ status: 'error', error: error.message });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Health check failed';
+      res.status(500).json({ status: 'error', error: msg });
     }
   });
 
-  // 3. Site Settings Update
-  app.put('/api/settings', (req, res) => {
+  // 3. Site Settings Update (Admin Protected)
+  app.put('/api/settings', requireAdminAuth, (req, res) => {
     try {
-      const updated = db.updateSiteSettings(req.body);
+      const allowed: Partial<SiteSettings> = {};
+      if (typeof req.body.academyName === 'string') allowed.academyName = cleanString(req.body.academyName, 120);
+      if (typeof req.body.academyNameUrdu === 'string') allowed.academyNameUrdu = cleanString(req.body.academyNameUrdu, 120);
+      if (typeof req.body.academyNameArabic === 'string') allowed.academyNameArabic = cleanString(req.body.academyNameArabic, 120);
+      if (typeof req.body.ownerName === 'string') allowed.ownerName = cleanString(req.body.ownerName, 100);
+      if (typeof req.body.headOfficeCity === 'string') allowed.headOfficeCity = cleanString(req.body.headOfficeCity, 80);
+      if (typeof req.body.contactNumber === 'string') allowed.contactNumber = cleanString(req.body.contactNumber, 30);
+      if (typeof req.body.whatsappNumber === 'string') allowed.whatsappNumber = cleanString(req.body.whatsappNumber, 30);
+      if (typeof req.body.easyPaisaAccountTitle === 'string') allowed.easyPaisaAccountTitle = cleanString(req.body.easyPaisaAccountTitle, 100);
+      if (typeof req.body.easyPaisaAccountNumber === 'string') allowed.easyPaisaAccountNumber = cleanString(req.body.easyPaisaAccountNumber, 30);
+      if (typeof req.body.motherMemorialName === 'string') allowed.motherMemorialName = cleanString(req.body.motherMemorialName, 100);
+      if (typeof req.body.heroHeadline === 'string') allowed.heroHeadline = cleanString(req.body.heroHeadline, 200);
+      if (typeof req.body.heroSubheadline === 'string') allowed.heroSubheadline = cleanString(req.body.heroSubheadline, 400);
+      if (typeof req.body.facebookGroupUrl === 'string') {
+        const safeUrl = sanitizeHttpUrl(req.body.facebookGroupUrl);
+        if (safeUrl) allowed.facebookGroupUrl = safeUrl;
+      }
+      if (typeof req.body.facebookGroupName === 'string') allowed.facebookGroupName = cleanString(req.body.facebookGroupName, 160);
+      if (typeof req.body.facebookGroupDescription === 'string') allowed.facebookGroupDescription = cleanString(req.body.facebookGroupDescription, 400);
+      if (req.body.facebookGroupMembers !== undefined) {
+        allowed.facebookGroupMembers = Math.round(cleanPositiveNumber(req.body.facebookGroupMembers, 92400));
+      }
+
+      const updated = db.updateSiteSettings(allowed);
       res.json({ success: true, settings: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update settings' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update settings';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 4. Payments API
   app.post('/api/payments', (req, res) => {
     try {
-      const { studentName, amountPKR, transactionId, paymentMethod } = req.body;
-      if (!studentName || !amountPKR || !transactionId || !paymentMethod) {
+      const studentName = cleanString(req.body?.studentName, 120);
+      const transactionId = cleanString(req.body?.transactionId, 100);
+      const paymentMethod = cleanString(req.body?.paymentMethod, 60);
+      const amountPKR = cleanPositiveNumber(req.body?.amountPKR, 0);
+
+      if (!studentName || amountPKR <= 0 || !transactionId || !paymentMethod) {
         return res.status(400).json({
           success: false,
-          error: 'Missing required fields: studentName, amountPKR, transactionId, paymentMethod are required',
+          error: 'Valid studentName, positive amountPKR, transactionId, and paymentMethod are required',
         });
       }
 
-      const receipt = db.addPayment(req.body);
+      const receipt = db.addPayment({
+        id: cleanString(req.body?.id, 60) || `pay-${Date.now()}`,
+        studentName,
+        courseTitle: cleanString(req.body?.courseTitle, 140) || 'Quran Academy Tuition',
+        amountPKR,
+        amountUSD: cleanPositiveNumber(req.body?.amountUSD, Math.round(amountPKR / 280)),
+        paymentMethod,
+        transactionId,
+        date: new Date().toISOString().split('T')[0],
+        status: 'Pending Verification',
+        senderPhone: cleanString(req.body?.senderPhone, 30),
+        notes: cleanString(req.body?.notes, 300),
+      });
       res.json({ success: true, payment: receipt });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to record payment' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to record payment';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/payments/:id', (req, res) => {
+  app.put('/api/payments/:id', requireAdminAuth, (req, res) => {
     try {
-      const { status } = req.body;
-      if (!status) {
-        return res.status(400).json({ success: false, error: 'Status is required' });
+      const status = req.body?.status;
+      if (status !== 'Approved' && status !== 'Pending Verification' && status !== 'Rejected') {
+        return res.status(400).json({ success: false, error: 'Valid payment status is required' });
       }
       const updated = db.updatePaymentStatus(req.params.id, status);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Payment receipt not found' });
       }
       res.json({ success: true, payment: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update payment status' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update payment status';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/payments/:id', (req, res) => {
+  app.delete('/api/payments/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deletePayment(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete payment' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete payment';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 5. Students / Admissions API
   app.post('/api/students', (req, res) => {
     try {
-      const { name, courseId } = req.body;
+      const name = cleanString(req.body?.name, 120);
       if (!name) {
         return res.status(400).json({ success: false, error: 'Student name is required' });
       }
       const student = db.addStudent({
-        id: req.body.id || `s-${Date.now()}`,
+        id: cleanString(req.body?.id, 60) || `s-${Date.now()}`,
         name,
-        guardianName: req.body.guardianName || name,
-        courseId: courseId || 'c1',
-        teacherId: req.body.teacherId || 't1',
-        attendanceRate: req.body.attendanceRate || 100,
-        progressPercent: req.body.progressPercent || 0,
-        currentPara: req.body.currentPara || 1,
-        feeStatus: req.body.feeStatus || 'Pending',
+        guardianName: cleanString(req.body?.guardianName, 120) || name,
+        courseId: cleanString(req.body?.courseId, 60) || 'c1',
+        teacherId: cleanString(req.body?.teacherId, 60) || 't1',
+        attendanceRate: Math.min(100, Math.round(cleanPositiveNumber(req.body?.attendanceRate, 100))),
+        progressPercent: Math.min(100, Math.round(cleanPositiveNumber(req.body?.progressPercent, 0))),
+        currentPara: Math.min(30, Math.max(1, Math.round(cleanPositiveNumber(req.body?.currentPara, 1)))),
+        feeStatus: 'Pending',
         lastClassDate: new Date().toISOString().split('T')[0],
         joinDate: new Date().toISOString().split('T')[0],
       });
       res.json({ success: true, student });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add student' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add student';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/students/:id', (req, res) => {
+  app.put('/api/students/:id', requireAdminAuth, (req, res) => {
     try {
-      const updated = db.updateStudentRecord(req.params.id, req.body);
+      const allowed: Partial<StudentRecord> = {};
+      if (typeof req.body.name === 'string') allowed.name = cleanString(req.body.name, 120);
+      if (typeof req.body.guardianName === 'string') allowed.guardianName = cleanString(req.body.guardianName, 120);
+      if (typeof req.body.courseId === 'string') allowed.courseId = cleanString(req.body.courseId, 60);
+      if (typeof req.body.teacherId === 'string') allowed.teacherId = cleanString(req.body.teacherId, 60);
+      if (req.body.attendanceRate !== undefined) allowed.attendanceRate = Math.min(100, cleanPositiveNumber(req.body.attendanceRate, 100));
+      if (req.body.progressPercent !== undefined) allowed.progressPercent = Math.min(100, cleanPositiveNumber(req.body.progressPercent, 0));
+      if (req.body.currentPara !== undefined) allowed.currentPara = Math.min(30, Math.max(1, cleanPositiveNumber(req.body.currentPara, 1)));
+      if (req.body.feeStatus === 'Paid' || req.body.feeStatus === 'Pending' || req.body.feeStatus === 'Overdue') {
+        allowed.feeStatus = req.body.feeStatus;
+      }
+
+      const updated = db.updateStudentRecord(req.params.id, allowed);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Student not found' });
       }
       res.json({ success: true, student: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update student' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update student';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/students/:id', (req, res) => {
+  app.delete('/api/students/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteStudentRecord(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete student' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete student';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  // 6. Courses Catalog API
-  app.post('/api/courses', (req, res) => {
+  // 6. Courses Catalog API (Admin Protected)
+  app.post('/api/courses', requireAdminAuth, (req, res) => {
     try {
-      if (!req.body.title) {
+      const title = cleanString(req.body?.title, 160);
+      if (!title) {
         return res.status(400).json({ success: false, error: 'Course title is required' });
       }
-      const course = db.addCourse({
-        id: req.body.id || `course-${Date.now()}`,
-        ...req.body,
-      });
+      const newCourse: Course = {
+        id: cleanString(req.body?.id, 60) || `course-${Date.now()}`,
+        title,
+        titleUrdu: cleanString(req.body?.titleUrdu, 160) || undefined,
+        category: req.body?.category || 'tajweed',
+        description: cleanString(req.body?.description, 600) || '1-on-1 Live Online Quran Program.',
+        duration: cleanString(req.body?.duration, 80) || '6 Months',
+        level: req.body?.level || 'All Levels',
+        targetAudience: req.body?.targetAudience || 'Everyone',
+        feePKR: cleanPositiveNumber(req.body?.feePKR, 19600),
+        feeUSD: cleanPositiveNumber(req.body?.feeUSD, 70),
+        image: sanitizeHttpUrl(req.body?.image, '/images/quran-study-hero.jpg'),
+        features: Array.isArray(req.body?.features) ? req.body.features.map((f: unknown) => cleanString(f, 120)).filter(Boolean) : ['1-on-1 Live Class', 'Certified Qari'],
+        syllabus: Array.isArray(req.body?.syllabus) ? req.body.syllabus.map((s: unknown) => cleanString(s, 140)).filter(Boolean) : ['Foundational Module'],
+        isFeatured: Boolean(req.body?.isFeatured),
+      };
+      const course = db.addCourse(newCourse);
       res.json({ success: true, course });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add course' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add course';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/courses/:id', (req, res) => {
+  app.put('/api/courses/:id', requireAdminAuth, (req, res) => {
     try {
-      const course = db.updateCourse(req.params.id, req.body);
+      const allowed: Partial<Course> = {};
+      if (typeof req.body.title === 'string') allowed.title = cleanString(req.body.title, 160);
+      if (typeof req.body.description === 'string') allowed.description = cleanString(req.body.description, 600);
+      if (typeof req.body.duration === 'string') allowed.duration = cleanString(req.body.duration, 80);
+      if (req.body.feePKR !== undefined) allowed.feePKR = cleanPositiveNumber(req.body.feePKR, 19600);
+      if (req.body.feeUSD !== undefined) allowed.feeUSD = cleanPositiveNumber(req.body.feeUSD, 70);
+      if (typeof req.body.image === 'string') allowed.image = sanitizeHttpUrl(req.body.image, '/images/quran-study-hero.jpg');
+      if (typeof req.body.isFeatured === 'boolean') allowed.isFeatured = req.body.isFeatured;
+
+      const course = db.updateCourse(req.params.id, allowed);
       if (!course) {
         return res.status(404).json({ success: false, error: 'Course not found' });
       }
       res.json({ success: true, course });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update course' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update course';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/courses/:id', (req, res) => {
+  app.delete('/api/courses/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteCourse(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete course' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete course';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  // 6b. Branches API (Admin Protected)
+  app.post('/api/branches', requireAdminAuth, (req, res) => {
+    try {
+      const name = cleanString(req.body?.name, 140);
+      const city = cleanString(req.body?.city, 80);
+      const country = cleanString(req.body?.country, 80);
+      if (!name || !city || !country) {
+        return res.status(400).json({ success: false, error: 'Branch name, city, and country are required' });
+      }
+      const newBranch: Branch = {
+        id: cleanString(req.body?.id, 60) || `b-${Date.now()}`,
+        name,
+        city,
+        country,
+        address: cleanString(req.body?.address, 240) || `${city}, ${country}`,
+        phone: cleanString(req.body?.phone, 40) || '03447956085',
+        isHeadOffice: Boolean(req.body?.isHeadOffice),
+        timings: cleanString(req.body?.timings, 120) || '24 Hours (3 × 8h Shifts with 1h Break)',
+      };
+      const branch = db.addBranch(newBranch);
+      res.json({ success: true, branch });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add branch';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.delete('/api/branches/:id', requireAdminAuth, (req, res) => {
+    try {
+      const deleted = db.deleteBranch(req.params.id);
+      res.json({ success: deleted });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete branch';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 7. Teacher Applications (Careers) API
   app.post('/api/careers', (req, res) => {
     try {
-      const { applicantName, phone, qualification } = req.body;
+      const applicantName = cleanString(req.body?.applicantName || req.body?.fullName, 120);
+      const phone = cleanString(req.body?.phone, 30);
+      const qualification = cleanString(req.body?.qualification, 160);
       if (!applicantName || !phone) {
         return res.status(400).json({ success: false, error: 'Applicant name and phone number are required' });
       }
+      const requestedSalary = cleanPositiveNumber(req.body?.expectedSalaryPKR, 50000);
       const appRecord = db.addTeacherApplication({
-        id: req.body.id || `app-${Date.now()}`,
+        id: cleanString(req.body?.id, 60) || `app-${Date.now()}`,
         applicantName,
-        fullName: req.body.fullName || applicantName,
+        fullName: cleanString(req.body?.fullName, 120) || applicantName,
         phone,
-        alternatePhone: req.body.alternatePhone || '',
-        email: req.body.email || '',
-        cnic: req.body.cnic || '',
+        alternatePhone: cleanString(req.body?.alternatePhone, 30),
+        email: cleanString(req.body?.email, 120),
+        cnic: cleanString(req.body?.cnic, 30),
         qualification: qualification || 'Shahadat-ul-Aalamiyyah',
-        experienceYears: req.body.experienceYears ? Number(req.body.experienceYears) : 1,
-        gender: req.body.gender || 'Male',
-        city: req.body.city || 'Rawalpindi',
+        experienceYears: Math.round(cleanPositiveNumber(req.body?.experienceYears, 1)),
+        gender: req.body?.gender === 'Female' ? 'Female' : 'Male',
+        city: cleanString(req.body?.city, 80) || 'Rawalpindi',
         status: 'Pending Review',
         date: new Date().toISOString().split('T')[0],
         appliedDate: new Date().toISOString().split('T')[0],
-        expectedSalaryPKR: req.body.expectedSalaryPKR ? Math.max(Number(req.body.expectedSalaryPKR), 50000) : 50000,
-        approvedSalaryPKR: req.body.approvedSalaryPKR ? Number(req.body.approvedSalaryPKR) : 50000,
-        paymentMethod: req.body.paymentMethod || 'EasyPaisa',
-        accountTitle: req.body.accountTitle || applicantName,
-        accountNumber: req.body.accountNumber || phone,
-        bankName: req.body.bankName || 'EasyPaisa Wallet',
-        teachingShift: req.body.teachingShift || 'Evening Shift',
+        expectedSalaryPKR: Math.max(requestedSalary, 50000),
+        approvedSalaryPKR: 50000,
+        paymentMethod: req.body?.paymentMethod === 'JazzCash' || req.body?.paymentMethod === 'Meezan Bank' || req.body?.paymentMethod === 'Bank Transfer' ? req.body.paymentMethod : 'EasyPaisa',
+        accountTitle: cleanString(req.body?.accountTitle, 120) || applicantName,
+        accountNumber: cleanString(req.body?.accountNumber, 60) || phone,
+        bankName: cleanString(req.body?.bankName, 80) || 'EasyPaisa Wallet',
+        teachingShift: cleanString(req.body?.teachingShift, 120) || 'Evening Shift (8 Hours • 1 Hour Break)',
         salaryAgreementAgreed: true,
       });
       res.json({ success: true, application: appRecord });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to submit application' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to submit application';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/careers/:id', (req, res) => {
+  app.put('/api/careers/:id', requireAdminAuth, (req, res) => {
     try {
-      const updated = db.updateTeacherApplication(req.params.id, req.body.status);
+      const status = req.body?.status as TeacherApplication['status'];
+      if (!['Pending Review', 'Audition Scheduled', 'Accepted', 'Rejected'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Valid application status is required' });
+      }
+      const updated = db.updateTeacherApplication(req.params.id, status);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Application not found' });
       }
       res.json({ success: true, application: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update application' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update application';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/careers/:id', (req, res) => {
+  app.delete('/api/careers/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteTeacherApplication(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete application' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete application';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 8. Contact & Help Desk Messages API
   app.post('/api/contact', (req, res) => {
     try {
-      const { name, message } = req.body;
+      const name = cleanString(req.body?.name, 120);
+      const message = cleanString(req.body?.message, 2000);
       if (!name || !message) {
         return res.status(400).json({ success: false, error: 'Name and message are required' });
       }
       const msg = db.addContactMessage({
-        id: req.body.id || `msg-${Date.now()}`,
+        id: cleanString(req.body?.id, 60) || `msg-${Date.now()}`,
         name,
-        email: req.body.email || '',
-        phone: req.body.phone || '',
-        subject: req.body.subject || 'Quran Academy Inquiry',
+        email: cleanString(req.body?.email, 120),
+        phone: cleanString(req.body?.phone, 30),
+        subject: cleanString(req.body?.subject, 160) || 'Quran Academy Inquiry',
         message,
         date: new Date().toISOString().split('T')[0],
         status: 'Unread',
       });
       res.json({ success: true, message: msg });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to save contact message' });
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : 'Failed to save contact message';
+      res.status(500).json({ success: false, error: errMsg });
     }
   });
 
-  app.put('/api/contact/:id', (req, res) => {
+  app.put('/api/contact/:id', requireAdminAuth, (req, res) => {
     try {
       const updated = db.markContactMessageReplied(req.params.id);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Message not found' });
       }
       res.json({ success: true, message: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update message' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update message';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/contact/:id', (req, res) => {
+  app.delete('/api/contact/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteContactMessage(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete message' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete message';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 9. Donations & Sadaqah Jariyah API
   app.post('/api/donations', (req, res) => {
     try {
-      const { amountPKR, transactionId } = req.body;
-      if (!amountPKR || !transactionId) {
-        return res.status(400).json({ success: false, error: 'Amount and transaction ID are required' });
+      const amountPKR = cleanPositiveNumber(req.body?.amountPKR, 0);
+      const transactionId = cleanString(req.body?.transactionId, 100);
+      if (amountPKR <= 0 || !transactionId) {
+        return res.status(400).json({ success: false, error: 'Valid positive amount and transaction ID are required' });
       }
       const donation = db.addDonation({
-        id: req.body.id || `don-${Date.now()}`,
-        donorName: req.body.donorName || 'Anonymous Donor',
-        amountPKR: Number(amountPKR),
-        amountUSD: req.body.amountUSD ? Number(req.body.amountUSD) : Math.round(Number(amountPKR) / 280),
-        paymentMethod: req.body.paymentMethod || 'EasyPaisa',
-        transactionId: transactionId.trim().toUpperCase(),
-        purpose: req.body.purpose || 'Sadaqah Jariyah & Orphan Fund',
+        id: cleanString(req.body?.id, 60) || `don-${Date.now()}`,
+        donorName: cleanString(req.body?.donorName, 120) || 'Anonymous Donor',
+        amountPKR,
+        amountUSD: cleanPositiveNumber(req.body?.amountUSD, Math.round(amountPKR / 280)),
+        paymentMethod: cleanString(req.body?.paymentMethod, 60) || 'EasyPaisa',
+        transactionId: transactionId.toUpperCase(),
+        purpose: cleanString(req.body?.purpose, 200) || 'Sadaqah Jariyah & Orphan Fund',
         date: new Date().toISOString().split('T')[0],
-        status: 'Approved',
+        status: 'Pending Verification',
       });
       res.json({ success: true, donation });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to record donation' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to record donation';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/donations/:id', (req, res) => {
+  app.put('/api/donations/:id', requireAdminAuth, (req, res) => {
     try {
-      const updated = db.updateDonationStatus(req.params.id, req.body.status);
+      const status = req.body?.status as DonationRecord['status'];
+      if (status !== 'Approved' && status !== 'Pending Verification') {
+        return res.status(400).json({ success: false, error: 'Valid donation status is required' });
+      }
+      const updated = db.updateDonationStatus(req.params.id, status);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Donation not found' });
       }
       res.json({ success: true, donation: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update donation' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update donation';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/donations/:id', (req, res) => {
+  app.delete('/api/donations/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteDonation(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete donation' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete donation';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  // 10. ZT Marketplace Products API
-  app.post('/api/zt-products', (req, res) => {
+  // 10. ZT Marketplace Products API (Admin Protected)
+  app.post('/api/zt-products', requireAdminAuth, (req, res) => {
     try {
-      const { name, pricePKR } = req.body;
-      if (!name || !pricePKR) {
-        return res.status(400).json({ success: false, error: 'Product name and price are required' });
+      const name = cleanString(req.body?.name, 140);
+      const pricePKR = cleanPositiveNumber(req.body?.pricePKR, 0);
+      if (!name || pricePKR <= 0) {
+        return res.status(400).json({ success: false, error: 'Product name and positive price are required' });
       }
-      const product = db.addZTProduct({
-        id: req.body.id || `zt-${Date.now()}`,
-        ...req.body,
-      });
-      res.json({ success: true, product });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add product' });
+      const product: ZTProduct = {
+        id: cleanString(req.body?.id, 60) || `zt-${Date.now()}`,
+        name,
+        category: req.body?.category || 'Dates & Honey',
+        pricePKR,
+        originalPricePKR: cleanPositiveNumber(req.body?.originalPricePKR, pricePKR),
+        image: sanitizeHttpUrl(req.body?.image, '/images/zaitoon-organic-goods.jpg'),
+        description: cleanString(req.body?.description, 500) || 'Pure quality Islamic product.',
+        inStock: req.body?.inStock !== false,
+        isFeatured: Boolean(req.body?.isFeatured),
+        rating: Math.min(5, Math.max(1, cleanPositiveNumber(req.body?.rating, 5))),
+      };
+      const saved = db.addZTProduct(product);
+      res.json({ success: true, product: saved });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add product';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/zt-products/:id', (req, res) => {
+  app.put('/api/zt-products/:id', requireAdminAuth, (req, res) => {
     try {
-      const product = db.updateZTProduct(req.params.id, req.body);
+      const allowed: Partial<ZTProduct> = {};
+      if (typeof req.body.name === 'string') allowed.name = cleanString(req.body.name, 140);
+      if (req.body.pricePKR !== undefined) allowed.pricePKR = cleanPositiveNumber(req.body.pricePKR, 100);
+      if (req.body.originalPricePKR !== undefined) allowed.originalPricePKR = cleanPositiveNumber(req.body.originalPricePKR, 100);
+      if (typeof req.body.description === 'string') allowed.description = cleanString(req.body.description, 500);
+      if (typeof req.body.inStock === 'boolean') allowed.inStock = req.body.inStock;
+      if (typeof req.body.isFeatured === 'boolean') allowed.isFeatured = req.body.isFeatured;
+      if (typeof req.body.image === 'string') allowed.image = sanitizeHttpUrl(req.body.image, '/images/zaitoon-organic-goods.jpg');
+
+      const product = db.updateZTProduct(req.params.id, allowed);
       if (!product) {
         return res.status(404).json({ success: false, error: 'Product not found' });
       }
       res.json({ success: true, product });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update product' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update product';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/zt-products/:id', (req, res) => {
+  app.delete('/api/zt-products/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteZTProduct(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete product' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete product';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 11. Marriage Bureau Proposals API
   app.post('/api/matrimonial', (req, res) => {
     try {
-      const { gender, age, profession, city } = req.body;
-      if (!gender || !age || !profession || !city) {
-        return res.status(400).json({ success: false, error: 'Missing required profile fields' });
+      const gender = req.body?.gender === 'Female' ? 'Female' : req.body?.gender === 'Male' ? 'Male' : null;
+      const age = Math.round(cleanPositiveNumber(req.body?.age, 0));
+      const profession = cleanString(req.body?.profession, 120);
+      const city = cleanString(req.body?.city, 80);
+      if (!gender || age < 18 || age > 90 || !profession || !city) {
+        return res.status(400).json({ success: false, error: 'Valid profile fields (gender, age 18+, profession, city) are required' });
       }
       const profile = db.addMatrimonialProfile({
-        id: req.body.id || `mat-${Date.now()}`,
-        code: req.body.code || `SZA-M-${Math.floor(1000 + Math.random() * 9000)}`,
+        id: cleanString(req.body?.id, 60) || `mat-${Date.now()}`,
+        code: cleanString(req.body?.code, 30) || `SZA-M-${Math.floor(1000 + Math.random() * 9000)}`,
         gender,
-        age: Number(age),
-        maritalStatus: req.body.maritalStatus || 'Single / Unmarried',
+        age,
+        maritalStatus: cleanString(req.body?.maritalStatus, 40) as 'Single / Unmarried' | 'Divorced' | 'Widowed' || 'Single / Unmarried',
         profession,
         city,
-        country: req.body.country || 'Pakistan',
-        qualification: req.body.qualification || 'Bachelors',
-        sectSilsila: req.body.sectSilsila || 'Sunni / Hanafi',
-        verified: true,
-        description: req.body.description || 'Practicing Muslim seeking pious spouse.',
-        contactPerson: req.body.contactPerson || 'Family / Shaheen Bureau Representative',
+        country: cleanString(req.body?.country, 80) || 'Pakistan',
+        qualification: cleanString(req.body?.qualification, 120) || 'Bachelors',
+        sectSilsila: cleanString(req.body?.sectSilsila, 80) || 'Sunni / Hanafi',
+        verified: false,
+        description: cleanString(req.body?.description, 500) || 'Practicing Muslim seeking pious spouse.',
+        contactPerson: cleanString(req.body?.contactPerson, 120) || 'Family / Shaheen Bureau Representative',
       });
       res.json({ success: true, profile });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add proposal' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add proposal';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/matrimonial/:id', (req, res) => {
+  app.delete('/api/matrimonial/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteMatrimonialProfile(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete proposal' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete proposal';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  // 12. Ad Campaigns API
-  app.post('/api/ads', (req, res) => {
+  // 12. Ad Campaigns API (Admin Protected for CRUD; metric tracking public with allowlist)
+  app.post('/api/ads', requireAdminAuth, (req, res) => {
     try {
-      if (!req.body.title || !req.body.targetBrand) {
+      const title = cleanString(req.body?.title, 160);
+      const targetBrand = cleanString(req.body?.targetBrand, 80);
+      if (!title || !targetBrand) {
         return res.status(400).json({ success: false, error: 'Ad title and target brand are required' });
       }
-      const ad = db.addAdCampaign({
-        id: req.body.id || `ad-${Date.now()}`,
-        ...req.body,
-      });
+      const adPayload: AdCampaign = {
+        id: cleanString(req.body?.id, 60) || `ad-${Date.now()}`,
+        title,
+        advertiserName: cleanString(req.body?.advertiserName, 120) || 'Shaheen Ecosystem',
+        type: req.body?.type || 'Banner',
+        targetBrand: targetBrand as AdCampaign['targetBrand'],
+        imageUrl: sanitizeHttpUrl(req.body?.imageUrl, '/images/quran-study-hero.jpg'),
+        linkUrl: sanitizeHttpUrl(req.body?.linkUrl, '/'),
+        placement: req.body?.placement || 'In-feed Featured',
+        status: req.body?.status === 'Paused' ? 'Paused' : 'Active',
+        clicks: 0,
+        impressions: 0,
+        budgetPKR: cleanPositiveNumber(req.body?.budgetPKR, 0),
+        startDate: cleanString(req.body?.startDate, 20) || new Date().toISOString().split('T')[0],
+        endDate: cleanString(req.body?.endDate, 20) || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+        description: cleanString(req.body?.description, 600),
+        ctaText: cleanString(req.body?.ctaText, 60) || 'Learn More',
+        platforms: Array.isArray(req.body?.platforms) ? req.body.platforms : ['Website Banner'],
+        paymentTier: req.body?.paymentTier === 'Paid' ? 'Paid' : 'Free',
+      };
+      const ad = db.addAdCampaign(adPayload);
       res.json({ success: true, ad });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add ad campaign' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add ad campaign';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/ads/:id', (req, res) => {
+  app.put('/api/ads/:id', requireAdminAuth, (req, res) => {
     try {
-      const ad = db.updateAdCampaign(req.params.id, req.body);
+      const allowed: Partial<AdCampaign> = {};
+      if (typeof req.body.title === 'string') allowed.title = cleanString(req.body.title, 160);
+      if (req.body.status === 'Active' || req.body.status === 'Paused' || req.body.status === 'Pending Payment' || req.body.status === 'Completed') {
+        allowed.status = req.body.status;
+      }
+      if (typeof req.body.ctaText === 'string') allowed.ctaText = cleanString(req.body.ctaText, 60);
+      if (typeof req.body.linkUrl === 'string') allowed.linkUrl = sanitizeHttpUrl(req.body.linkUrl, '/');
+      if (req.body.budgetPKR !== undefined) allowed.budgetPKR = cleanPositiveNumber(req.body.budgetPKR, 0);
+
+      const ad = db.updateAdCampaign(req.params.id, allowed);
       if (!ad) {
         return res.status(404).json({ success: false, error: 'Ad campaign not found' });
       }
       res.json({ success: true, ad });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update ad campaign' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update ad campaign';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/ads/:id', (req, res) => {
+  app.delete('/api/ads/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteAdCampaign(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete ad campaign' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete ad campaign';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   app.post('/api/ads/:id/metric', (req, res) => {
     try {
-      const { metric } = req.body;
+      const metric = req.body?.metric;
+      if (metric !== 'click' && metric !== 'impression' && metric !== 'lead') {
+        return res.status(400).json({ success: false, error: 'Invalid metric type' });
+      }
       const success = db.recordAdMetric(req.params.id, metric);
       res.json({ success });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Metric recording error';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 13. Referrals & Affiliates API
   app.post('/api/referrals', (req, res) => {
     try {
-      const ref = db.addReferral({
-        id: req.body.id || `ref-${Date.now()}`,
-        ...req.body,
-      });
+      const referrerName = cleanString(req.body?.referrerName, 120);
+      const referredName = cleanString(req.body?.referredName, 120);
+      if (!referrerName || !referredName) {
+        return res.status(400).json({ success: false, error: 'Referrer and referred names are required' });
+      }
+      const refPayload: ReferralRecord = {
+        id: cleanString(req.body?.id, 60) || `ref-${Date.now()}`,
+        referrerName,
+        referrerPhone: cleanString(req.body?.referrerPhone, 30),
+        referredName,
+        referredService: req.body?.referredService || 'Quran Academy',
+        status: 'Pending',
+        commissionEarnedPKR: cleanPositiveNumber(req.body?.commissionEarnedPKR, 1500),
+        date: new Date().toISOString().split('T')[0],
+      };
+      const ref = db.addReferral(refPayload);
       res.json({ success: true, referral: ref });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add referral' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add referral';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   app.post('/api/affiliates', (req, res) => {
     try {
-      const aff = db.addAffiliatePartner({
-        id: req.body.id || `aff-${Date.now()}`,
-        ...req.body,
-      });
+      const name = cleanString(req.body?.name, 120);
+      const phone = cleanString(req.body?.phone, 30);
+      if (!name || !phone) {
+        return res.status(400).json({ success: false, error: 'Partner name and phone are required' });
+      }
+      const affPayload: AffiliatePartner = {
+        id: cleanString(req.body?.id, 60) || `aff-${Date.now()}`,
+        name,
+        phone,
+        city: cleanString(req.body?.city, 80) || 'Rawalpindi',
+        channel: cleanString(req.body?.channel, 100) || 'WhatsApp / Facebook',
+        promoCode: cleanString(req.body?.promoCode, 40) || `SZA-${Date.now().toString().slice(-4)}`,
+        totalReferrals: 0,
+        totalEarningsPKR: 0,
+        status: 'Active',
+      };
+      const aff = db.addAffiliatePartner(affPayload);
       res.json({ success: true, affiliate: aff });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add affiliate' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add affiliate';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  // 14. Social Accounts API
-  app.post('/api/social-accounts', (req, res) => {
+  // 14. Social Accounts API (Admin Protected)
+  app.post('/api/social-accounts', requireAdminAuth, (req, res) => {
     try {
-      const acc = db.addSocialAccount({
-        id: req.body.id || `soc-${Date.now()}`,
-        ...req.body,
-      });
+      const platform = req.body?.platform;
+      const accountName = cleanString(req.body?.accountName, 120);
+      if (!platform || !accountName) {
+        return res.status(400).json({ success: false, error: 'Platform and accountName are required' });
+      }
+      const accPayload: SocialAccount = {
+        id: cleanString(req.body?.id, 60) || `soc-${Date.now()}`,
+        platform,
+        accountName,
+        accountHandle: cleanString(req.body?.accountHandle, 120) || accountName,
+        followersCount: Math.round(cleanPositiveNumber(req.body?.followersCount, 0)),
+        isConnected: Boolean(req.body?.isConnected),
+        autoPostEnabled: Boolean(req.body?.autoPostEnabled),
+        lastSynced: new Date().toISOString().split('T')[0],
+      };
+      const acc = db.addSocialAccount(accPayload);
       res.json({ success: true, account: acc });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to add social account' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to add social account';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/social-accounts/:id', (req, res) => {
+  app.put('/api/social-accounts/:id', requireAdminAuth, (req, res) => {
     try {
-      const acc = db.updateSocialAccount(req.params.id, req.body);
+      const allowed: Partial<SocialAccount> = {};
+      if (typeof req.body.isConnected === 'boolean') allowed.isConnected = req.body.isConnected;
+      if (typeof req.body.autoPostEnabled === 'boolean') allowed.autoPostEnabled = req.body.autoPostEnabled;
+      const acc = db.updateSocialAccount(req.params.id, allowed);
       if (!acc) {
         return res.status(404).json({ success: false, error: 'Social account not found' });
       }
       res.json({ success: true, account: acc });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update social account' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update social account';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 15. Newsletter Subscription API
   app.post('/api/newsletter', (req, res) => {
     try {
-      const { email } = req.body;
-      if (!email || !email.includes('@')) {
-        return res.status(400).json({ success: false, error: 'Valid email is required' });
+      const email = cleanString(req.body?.email, 160).toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ success: false, error: 'Valid email address is required' });
       }
       const sub = db.addNewsletterSubscriber(email);
       res.json({ success: true, subscriber: sub });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to subscribe' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to subscribe';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/newsletter/:id', (req, res) => {
+  app.delete('/api/newsletter/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteNewsletterSubscriber(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete subscriber' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete subscriber';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // 16. Digital Wallet Deposits & Withdrawals API
   app.post('/api/wallet', (req, res) => {
     try {
-      const { userName, userPhone, amountPKR, type, method } = req.body;
-      if (!userName || !userPhone || !amountPKR || !type) {
+      const userName = cleanString(req.body?.userName, 120);
+      const userPhone = cleanString(req.body?.userPhone, 30);
+      const amountPKR = cleanPositiveNumber(req.body?.amountPKR, 0);
+      const type = req.body?.type;
+      const method = req.body?.method || 'EasyPaisa';
+
+      if (!userName || !userPhone || amountPKR <= 0 || (type !== 'deposit' && type !== 'withdraw')) {
         return res.status(400).json({
           success: false,
-          error: 'Missing required fields: userName, userPhone, amountPKR and type are required',
+          error: 'Valid userName, userPhone, positive amountPKR, and type (deposit/withdraw) are required',
         });
       }
       const tx = db.addWalletTransaction({
-        id: req.body.id || `wtx-${Date.now()}`,
+        id: cleanString(req.body?.id, 60) || `wtx-${Date.now()}`,
         type,
         userName,
         userPhone,
-        userEmail: req.body.userEmail || '',
-        amountPKR: Number(amountPKR),
-        method: method || 'EasyPaisa',
-        accountTitle: req.body.accountTitle || userName,
-        accountNumberOrIban: req.body.accountNumberOrIban || userPhone,
-        transactionId: req.body.transactionId || (type === 'deposit' ? `DEP-${Date.now().toString().slice(-6)}` : undefined),
-        purpose: req.body.purpose || (type === 'deposit' ? 'Wallet Deposit' : 'Commission Withdrawal'),
-        status: req.body.status || 'Pending Verification',
+        userEmail: cleanString(req.body?.userEmail, 120),
+        amountPKR,
+        method,
+        accountTitle: cleanString(req.body?.accountTitle, 120) || userName,
+        accountNumberOrIban: cleanString(req.body?.accountNumberOrIban, 80) || userPhone,
+        transactionId: cleanString(req.body?.transactionId, 100) || (type === 'deposit' ? `DEP-${Date.now().toString().slice(-6)}` : undefined),
+        purpose: cleanString(req.body?.purpose, 160) || (type === 'deposit' ? 'Wallet Deposit' : 'Commission Withdrawal'),
+        status: 'Pending Verification',
         date: new Date().toISOString().split('T')[0],
-        notes: req.body.notes || '',
-        adminResponse: req.body.adminResponse || '',
+        notes: cleanString(req.body?.notes, 300),
+        adminResponse: '',
       });
       res.json({ success: true, transaction: tx });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to record wallet transaction' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to record wallet transaction';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.put('/api/wallet/:id', (req, res) => {
+  app.put('/api/wallet/:id', requireAdminAuth, (req, res) => {
     try {
-      const { status, adminResponse } = req.body;
-      if (!status) {
-        return res.status(400).json({ success: false, error: 'Status is required' });
+      const status = req.body?.status as WalletTransaction['status'];
+      const adminResponse = cleanString(req.body?.adminResponse, 300);
+      if (!['Pending Verification', 'Approved', 'Completed', 'Rejected', 'Processing'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Valid wallet transaction status is required' });
       }
       const updated = db.updateWalletTransactionStatus(req.params.id, status, adminResponse);
       if (!updated) {
         return res.status(404).json({ success: false, error: 'Wallet transaction not found' });
       }
       res.json({ success: true, transaction: updated });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to update wallet transaction' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to update wallet transaction';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
-  app.delete('/api/wallet/:id', (req, res) => {
+  app.delete('/api/wallet/:id', requireAdminAuth, (req, res) => {
     try {
       const deleted = db.deleteWalletTransaction(req.params.id);
       res.json({ success: deleted });
-    } catch (error: any) {
-      res.status(500).json({ success: false, error: error?.message || 'Failed to delete wallet transaction' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete wallet transaction';
+      res.status(500).json({ success: false, error: msg });
     }
   });
 
   // Google AdSense ads.txt Dedicated Endpoint
-  app.get('/ads.txt', (req, res) => {
+  app.get('/ads.txt', (_req, res) => {
     const pubId = process.env.VITE_GOOGLE_ADSENSE_PUB_ID || 'pub-XXXXXXXXXXXXXXXX';
     const sanitizedPub = pubId.replace(/^ca-/, '');
     const adsTxtContent = [
       '# ads.txt - Google AdSense Authorized Digital Sellers',
-      '# Ecosystem: Shaheen Al Zaitoon 9-Website Network',
+      '# Ecosystem: Shaheen Al Zaitoon Network',
       `google.com, ${sanitizedPub}, DIRECT, f08c47fec0942fa0`,
       '',
     ].join('\n');
@@ -742,10 +1249,15 @@ async function startServer() {
     res.send(adsTxtContent);
   });
 
+  // =========================================================================
+  // GEMINI AI ENDPOINTS (gemini-4-hydrogen, server-side API key)
+  // =========================================================================
+
   // AI Quran Learning Assistant & Tajweed Helper
   app.post('/api/gemini/quran-assistant', async (req, res) => {
     try {
-      const { prompt, userRole, language } = req.body;
+      const prompt = cleanString(req.body?.prompt, 2000);
+      const language = cleanString(req.body?.language, 10) || 'en';
 
       if (!prompt) {
         return res.status(400).json({ error: 'Prompt is required' });
@@ -753,37 +1265,30 @@ async function startServer() {
 
       if (!aiClient) {
         return res.status(500).json({
-          response:
-            'Assalamu Alaikum! Shaheen Al Zaitoon Quran Assistant is running in offline mode. Please contact Official WhatsApp: 03447956085 or Founder Muneeb Ur Rehman for immediate assistance.',
+          error: 'Academy assistant service is not configured. Please configure GEMINI_API_KEY or contact Official WhatsApp: 03447956085.',
         });
       }
 
       const systemInstruction = `You are the official Academy Support Desk representative for Shaheen Al Zaitoon Online Quran Academy, founded by Muneeb Ur Rehman in Rawalpindi, Pakistan as Sadaqah Jariyah and Isal-e-Sawab for Zaitoon Bibi.
 Never state or imply that you are an AI, bot, or virtual language model. You represent the official support desk team from Rawalpindi HQ.
-Your role is to respectfully guide students and parents on Quran recitation, Noorani Qaida, Tajweed rules (Makharij, Ghunnah, Ikhfa, Idgham), Hifz revision tips, course recommendations, fee payment via EasyPaisa (03447956085), and general Islamic studies.
-Always answer with utmost respect, humility, Islamic greetings (Assalamu Alaikum), and accurate helpful guidance in ${language === 'ur' ? 'Urdu' : language === 'ar' ? 'Arabic' : 'English'}.
-Official Academy Info:
-- Founder: Muneeb Ur Rehman
-- Main Head Office: Rawalpindi, Pakistan (with Suboffices in London UK, Dubai UAE, Toronto Canada, Dallas USA)
-- WhatsApp / Phone: 03447956085
-- EasyPaisa Payment Account: 03447956085 (Muneeb Ur Rehman)
-- Memorial Dedication: Zaitoon Bibi (Isal-e-Sawab / Sadaqah Jariyah)`;
+Your role is to respectfully guide students and parents on Quran recitation, Noorani Qaida, Tajweed rules (Makharij, Ghunnah, Ikhfa, Idgham), Hifz revision tips, course recommendations, fee payment via EasyPaisa (03447956085), 3 shifts of 8 hours with 1-hour mandatory breaks, and general Islamic studies.
+Always answer with utmost respect, humility, Islamic greetings (Assalamu Alaikum), and accurate helpful guidance in ${language === 'ur' ? 'Urdu' : language === 'ar' ? 'Arabic' : 'English'}.`;
 
       const geminiResponse = await aiClient.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
           systemInstruction,
-          temperature: 0.7,
         },
       });
 
       res.json({ response: geminiResponse.text || 'Assalamu Alaikum! How can I assist your Quranic journey today?' });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to generate response';
       console.error('Gemini API Error:', error);
       res.status(500).json({
         error: 'Failed to generate response',
-        details: error?.message || 'Server error',
+        details: msg,
       });
     }
   });
@@ -791,55 +1296,50 @@ Official Academy Info:
   // AI Course Recommender Route
   app.post('/api/gemini/course-recommender', async (req, res) => {
     try {
-      const { age, level, goal, gender } = req.body;
+      const age = cleanString(req.body?.age, 20);
+      const level = cleanString(req.body?.level, 80);
+      const goal = cleanString(req.body?.goal, 200);
+      const gender = cleanString(req.body?.gender, 20);
 
       if (!aiClient) {
-        return res.json({
-          recommendedCourse: 'Noorani Qaida & Tajweed Basics',
-          reason: 'Recommended for all beginners starting their Quranic journey with Shaheen Al Zaitoon Academy.',
+        return res.status(500).json({
+          error: 'Course advisor service is not configured. Please configure GEMINI_API_KEY.',
         });
       }
 
       const prompt = `Student Profile: Age: ${age}, Current Level: ${level}, Goal: ${goal}, Gender: ${gender}. Recommend the best course from Shaheen Al Zaitoon Online Quran Academy and explain why in 3 brief, encouraging sentences.`;
 
       const response = await aiClient.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
           systemInstruction: 'You are an expert Islamic academic advisor for Shaheen Al Zaitoon Quran Academy.',
         },
       });
 
-      res.json({ recommendation: response.text });
-    } catch (error) {
-      res.status(500).json({ error: 'Failed to recommend course' });
+      res.json({ recommendation: response.text || 'Noorani Qaida & Tajweed Basics' });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to recommend course';
+      res.status(500).json({ error: 'Failed to recommend course', details: msg });
     }
   });
 
   // AI Ad & Copy Generator Route
   app.post('/api/gemini/ad-generator', async (req, res) => {
     try {
-      const { businessOrProduct, targetAudience, objective, platform, tone } = req.body;
+      const businessOrProduct = cleanString(req.body?.businessOrProduct, 160);
+      const targetAudience = cleanString(req.body?.targetAudience, 160);
+      const objective = cleanString(req.body?.objective, 160);
+      const platform = cleanString(req.body?.platform, 120);
+      const tone = cleanString(req.body?.tone, 80);
 
       if (!aiClient) {
-        return res.json({
-          headline: `🔥 Promote ${businessOrProduct || 'Your Business'} Today!`,
-          description: `Reach thousands of high-converting customers across Pakistan & Overseas. Join Shaheen Al Zaitoon network now for maximum growth!`,
-          ctaText: 'Contact Us Now',
-          targetAudience: {
-            locations: ['Pakistan', 'UK', 'UAE', 'USA'],
-            ageRange: '22-55',
-            interests: ['Islamic Products', 'Quran Education', 'Halal Shopping'],
-            demographics: 'Family Decision Makers & Professionals',
-          },
-          aiOptimizations: [
-            'Add social proof or verified customer review to increase trust',
-            'Post during peak hours (8 PM to 10 PM PKT)',
-          ],
+        return res.status(500).json({
+          error: 'Ad Copy Studio requires GEMINI_API_KEY to be configured on the server.',
         });
       }
 
-      const prompt = `You are a world-class AI Digital Advertising Strategist and Copywriter specializing in multi-platform social media ads (Facebook, Instagram, WhatsApp, Web Banners, Google Ads).
+      const prompt = `You are a digital advertising copywriter specializing in multi-platform social media ads (Facebook, Instagram, WhatsApp, Web Banners, Google Ads).
 Business/Product Name: "${businessOrProduct || 'Shaheen Al Zaitoon Ecosystem'}"
 Target Audience Goal: "${targetAudience || 'General Audience'}"
 Campaign Objective: "${objective || 'Lead Generation & Sales'}"
@@ -848,22 +1348,21 @@ Tone of Voice: "${tone || 'Professional & Engaging'}"
 
 Generate a JSON object with:
 - "headline": Punchy, high-converting ad headline (under 12 words)
-- "description": High-converting ad copy description / caption (2-4 paragraphs with emojis & clear benefits)
+- "description": High-converting ad copy description / caption (2-4 paragraphs with clear benefits)
 - "ctaText": Powerful call-to-action button text
 - "targetAudience": Object containing:
   - "locations": array of top 4 targeted cities/countries
   - "ageRange": optimal age range string (e.g. "20-45")
   - "interests": array of 4 key interest tags
   - "demographics": string describing target customer profile
-- "aiOptimizations": array of 3 actionable AI growth suggestions to double CTR and conversions.
+- "aiOptimizations": array of 3 actionable suggestions to improve CTR and conversions.
 
 Respond ONLY with valid JSON.`;
 
       const response = await aiClient.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
-          temperature: 0.7,
           responseMimeType: 'application/json',
         },
       });
@@ -871,11 +1370,12 @@ Respond ONLY with valid JSON.`;
       const jsonText = response.text || '{}';
       const parsed = JSON.parse(jsonText);
       res.json(parsed);
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'AI service unavailable';
       console.error('AI Ad Generator Error:', error);
       res.status(500).json({
         error: 'Failed to generate ad copy',
-        details: error?.message || 'AI service unavailable',
+        details: msg,
       });
     }
   });
@@ -883,33 +1383,32 @@ Respond ONLY with valid JSON.`;
   // AI Chat & Marketing Copy Generator Route
   app.post('/api/ai-chat', async (req, res) => {
     try {
-      const { message, prompt, language } = req.body;
-      const userPrompt = message || prompt;
+      const userPrompt = cleanString(req.body?.message || req.body?.prompt, 2000);
 
       if (!userPrompt) {
         return res.status(400).json({ error: 'Prompt or message is required' });
       }
 
       if (!aiClient) {
-        return res.json({
-          response: `✨ *Shaheen Al Zaitoon Online Quran Academy* ✨\n📖 1-on-1 Quran Nazra, Tajweed & Hifz Classes\n✅ 3-Day Free Trial\n✅ Certified Qaris & Qarias from Rawalpindi\n📲 WhatsApp: 03447956085`,
+        return res.status(500).json({
+          error: 'Assistant service requires GEMINI_API_KEY configuration. WhatsApp: 03447956085.',
         });
       }
 
       const response = await aiClient.models.generateContent({
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: userPrompt,
         config: {
-          systemInstruction: `You are an expert Islamic copywriter and communications advisor for Shaheen Al Zaitoon Online Quran Academy & Ecosystem (Rawalpindi, Pakistan). Provide respectful, engaging, well-formatted Islamic text with WhatsApp contact (03447956085) and EasyPaisa payment info when relevant.`,
-          temperature: 0.7,
+          systemInstruction:
+            'You are an expert Islamic copywriter and communications advisor for Shaheen Al Zaitoon Online Quran Academy & Ecosystem (Rawalpindi, Pakistan). Provide respectful, engaging, well-formatted Islamic text with WhatsApp contact (03447956085) and EasyPaisa payment info when relevant.',
         },
       });
 
       res.json({ response: response.text || 'Assalamu Alaikum! Shaheen Al Zaitoon Academy is at your service.' });
-    } catch (error) {
-      res.json({
-        response: `✨ *Shaheen Al Zaitoon Online Quran Academy* ✨\n📖 1-on-1 Quran Nazra, Tajweed & Hifz Classes\n✅ 3-Day Free Trial\n✅ Certified Qaris & Qarias from Rawalpindi\n📲 WhatsApp: 03447956085`,
-      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to generate response';
+      console.error('AI Chat Error:', error);
+      res.status(500).json({ error: 'Failed to generate response', details: msg });
     }
   });
 
@@ -936,7 +1435,7 @@ Respond ONLY with valid JSON.`;
         },
       })
     );
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

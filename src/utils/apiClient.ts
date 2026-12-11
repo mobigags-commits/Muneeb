@@ -2,6 +2,7 @@ import {
   AcademyDataPayload,
   AdCampaign,
   AffiliatePartner,
+  Branch,
   ContactMessage,
   Course,
   DonationRecord,
@@ -20,14 +21,42 @@ import {
 
 const API_BASE = '/api';
 
-async function safeFetch<T>(endpoint: string, options?: RequestInit): Promise<T | null> {
+export function getStoredAdminToken(): string | null {
+  if (typeof window === 'undefined') return null;
   try {
+    const raw = window.sessionStorage.getItem('sza_admin_session_v1');
+    if (!raw) return null;
+    const parsed: AdminSession = JSON.parse(raw);
+    if (parsed?.token && new Date(parsed.expiresAt).getTime() > Date.now()) {
+      return parsed.token;
+    }
+  } catch {
+    // Ignore storage parse failure
+  }
+  return null;
+}
+
+async function safeFetch<T>(
+  endpoint: string,
+  options?: RequestInit,
+  includeAdminAuth = false
+): Promise<T | null> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(options?.headers as Record<string, string> | undefined),
+    };
+
+    if (includeAdminAuth) {
+      const token = getStoredAdminToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+
     const res = await fetch(`${API_BASE}${endpoint}`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers || {}),
-      },
       ...options,
+      headers,
     });
 
     if (!res.ok) {
@@ -52,10 +81,14 @@ export async function fetchCloudData(): Promise<AcademyDataPayload | null> {
 }
 
 export async function saveCloudSettings(settings: Partial<SiteSettings>): Promise<SiteSettings | null> {
-  const res = await safeFetch<{ success: boolean; settings: SiteSettings }>('/settings', {
-    method: 'PUT',
-    body: JSON.stringify(settings),
-  });
+  const res = await safeFetch<{ success: boolean; settings: SiteSettings }>(
+    '/settings',
+    {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    },
+    true
+  );
   return res?.success ? res.settings : null;
 }
 
@@ -71,10 +104,14 @@ export async function updateCloudPaymentStatus(
   id: string,
   status: 'Approved' | 'Pending Verification' | 'Rejected'
 ): Promise<PaymentReceipt | null> {
-  const res = await safeFetch<{ success: boolean; payment: PaymentReceipt }>(`/payments/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ status }),
-  });
+  const res = await safeFetch<{ success: boolean; payment: PaymentReceipt }>(
+    `/payments/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    },
+    true
+  );
   return res?.success ? res.payment : null;
 }
 
@@ -87,25 +124,60 @@ export async function saveCloudStudent(student: StudentRecord): Promise<StudentR
 }
 
 export async function saveCloudCourse(course: Course): Promise<Course | null> {
-  const res = await safeFetch<{ success: boolean; course: Course }>('/courses', {
-    method: 'POST',
-    body: JSON.stringify(course),
-  });
+  const res = await safeFetch<{ success: boolean; course: Course }>(
+    '/courses',
+    {
+      method: 'POST',
+      body: JSON.stringify(course),
+    },
+    true
+  );
   return res?.success ? res.course : null;
 }
 
 export async function updateCloudCourse(id: string, course: Partial<Course>): Promise<Course | null> {
-  const res = await safeFetch<{ success: boolean; course: Course }>(`/courses/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(course),
-  });
+  const res = await safeFetch<{ success: boolean; course: Course }>(
+    `/courses/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(course),
+    },
+    true
+  );
   return res?.success ? res.course : null;
 }
 
 export async function deleteCloudCourse(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/courses/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/courses/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
+  return !!res?.success;
+}
+
+export async function saveCloudBranch(branch: Branch): Promise<Branch | null> {
+  const res = await safeFetch<{ success: boolean; branch: Branch }>(
+    '/branches',
+    {
+      method: 'POST',
+      body: JSON.stringify(branch),
+    },
+    true
+  );
+  return res?.success ? res.branch : null;
+}
+
+export async function deleteCloudBranch(id: string): Promise<boolean> {
+  const res = await safeFetch<{ success: boolean }>(
+    `/branches/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
@@ -121,10 +193,14 @@ export async function updateCloudTeacherApplication(
   id: string,
   status: TeacherApplication['status']
 ): Promise<TeacherApplication | null> {
-  const res = await safeFetch<{ success: boolean; application: TeacherApplication }>(`/careers/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ status }),
-  });
+  const res = await safeFetch<{ success: boolean; application: TeacherApplication }>(
+    `/careers/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    },
+    true
+  );
   return res?.success ? res.application : null;
 }
 
@@ -137,10 +213,14 @@ export async function saveCloudContactMessage(msg: ContactMessage): Promise<Cont
 }
 
 export async function markCloudContactMessageReplied(id: string): Promise<ContactMessage | null> {
-  const res = await safeFetch<{ success: boolean; message: ContactMessage }>(`/contact/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ status: 'Replied' }),
-  });
+  const res = await safeFetch<{ success: boolean; message: ContactMessage }>(
+    `/contact/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'Replied' }),
+    },
+    true
+  );
   return res?.success ? res.message : null;
 }
 
@@ -153,25 +233,37 @@ export async function saveCloudDonation(donation: DonationRecord): Promise<Donat
 }
 
 export async function saveCloudZTProduct(prod: ZTProduct): Promise<ZTProduct | null> {
-  const res = await safeFetch<{ success: boolean; product: ZTProduct }>('/zt-products', {
-    method: 'POST',
-    body: JSON.stringify(prod),
-  });
+  const res = await safeFetch<{ success: boolean; product: ZTProduct }>(
+    '/zt-products',
+    {
+      method: 'POST',
+      body: JSON.stringify(prod),
+    },
+    true
+  );
   return res?.success ? res.product : null;
 }
 
 export async function updateCloudZTProduct(id: string, prod: Partial<ZTProduct>): Promise<ZTProduct | null> {
-  const res = await safeFetch<{ success: boolean; product: ZTProduct }>(`/zt-products/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(prod),
-  });
+  const res = await safeFetch<{ success: boolean; product: ZTProduct }>(
+    `/zt-products/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(prod),
+    },
+    true
+  );
   return res?.success ? res.product : null;
 }
 
 export async function deleteCloudZTProduct(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/zt-products/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/zt-products/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
@@ -184,32 +276,48 @@ export async function saveCloudMatrimonialProfile(profile: MatrimonialProfile): 
 }
 
 export async function deleteCloudMatrimonialProfile(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/matrimonial/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/matrimonial/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
 export async function saveCloudAdCampaign(ad: AdCampaign): Promise<AdCampaign | null> {
-  const res = await safeFetch<{ success: boolean; ad: AdCampaign }>('/ads', {
-    method: 'POST',
-    body: JSON.stringify(ad),
-  });
+  const res = await safeFetch<{ success: boolean; ad: AdCampaign }>(
+    '/ads',
+    {
+      method: 'POST',
+      body: JSON.stringify(ad),
+    },
+    true
+  );
   return res?.success ? res.ad : null;
 }
 
 export async function updateCloudAdCampaign(id: string, ad: Partial<AdCampaign>): Promise<AdCampaign | null> {
-  const res = await safeFetch<{ success: boolean; ad: AdCampaign }>(`/ads/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(ad),
-  });
+  const res = await safeFetch<{ success: boolean; ad: AdCampaign }>(
+    `/ads/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(ad),
+    },
+    true
+  );
   return res?.success ? res.ad : null;
 }
 
 export async function deleteCloudAdCampaign(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/ads/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/ads/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
@@ -238,18 +346,26 @@ export async function saveCloudAffiliate(aff: AffiliatePartner): Promise<Affilia
 }
 
 export async function saveCloudSocialAccount(acc: SocialAccount): Promise<SocialAccount | null> {
-  const res = await safeFetch<{ success: boolean; account: SocialAccount }>('/social-accounts', {
-    method: 'POST',
-    body: JSON.stringify(acc),
-  });
+  const res = await safeFetch<{ success: boolean; account: SocialAccount }>(
+    '/social-accounts',
+    {
+      method: 'POST',
+      body: JSON.stringify(acc),
+    },
+    true
+  );
   return res?.success ? res.account : null;
 }
 
 export async function updateCloudSocialAccount(id: string, acc: Partial<SocialAccount>): Promise<SocialAccount | null> {
-  const res = await safeFetch<{ success: boolean; account: SocialAccount }>(`/social-accounts/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(acc),
-  });
+  const res = await safeFetch<{ success: boolean; account: SocialAccount }>(
+    `/social-accounts/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(acc),
+    },
+    true
+  );
   return res?.success ? res.account : null;
 }
 
@@ -262,13 +378,16 @@ export async function subscribeCloudNewsletter(email: string): Promise<Newslette
 }
 
 export async function deleteCloudNewsletter(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/newsletter/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/newsletter/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Digital Wallet CRUD
 export async function saveCloudWalletTransaction(tx: WalletTransaction): Promise<WalletTransaction | null> {
   const res = await safeFetch<{ success: boolean; transaction: WalletTransaction }>('/wallet', {
     method: 'POST',
@@ -282,84 +401,149 @@ export async function updateCloudWalletTransactionStatus(
   status: WalletTransaction['status'],
   adminResponse?: string
 ): Promise<WalletTransaction | null> {
-  const res = await safeFetch<{ success: boolean; transaction: WalletTransaction }>(`/wallet/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ status, adminResponse }),
-  });
+  const res = await safeFetch<{ success: boolean; transaction: WalletTransaction }>(
+    `/wallet/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status, adminResponse }),
+    },
+    true
+  );
   return res?.success ? res.transaction : null;
 }
 
 export async function deleteCloudWalletTransaction(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/wallet/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/wallet/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Student CRUD
 export async function updateCloudStudent(id: string, student: Partial<StudentRecord>): Promise<StudentRecord | null> {
-  const res = await safeFetch<{ success: boolean; student: StudentRecord }>(`/students/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(student),
-  });
+  const res = await safeFetch<{ success: boolean; student: StudentRecord }>(
+    `/students/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(student),
+    },
+    true
+  );
   return res?.success ? res.student : null;
 }
 
 export async function deleteCloudStudent(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/students/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/students/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Payment Deletion
 export async function deleteCloudPayment(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/payments/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/payments/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Teacher Application Deletion
 export async function deleteCloudTeacherApplication(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/careers/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/careers/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Contact Message Deletion
 export async function deleteCloudContactMessage(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/contact/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/contact/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Donation CRUD
 export async function updateCloudDonationStatus(
   id: string,
   status: DonationRecord['status']
 ): Promise<DonationRecord | null> {
-  const res = await safeFetch<{ success: boolean; donation: DonationRecord }>(`/donations/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ status }),
-  });
+  const res = await safeFetch<{ success: boolean; donation: DonationRecord }>(
+    `/donations/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    },
+    true
+  );
   return res?.success ? res.donation : null;
 }
 
 export async function deleteCloudDonation(id: string): Promise<boolean> {
-  const res = await safeFetch<{ success: boolean }>(`/donations/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+  const res = await safeFetch<{ success: boolean }>(
+    `/donations/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+    true
+  );
   return !!res?.success;
 }
 
-// Admin Authentication API
+export async function getAdminStatus(): Promise<{ configured: boolean; envManaged: boolean }> {
+  const res = await safeFetch<{ success: boolean; configured: boolean; envManaged: boolean }>('/admin/status');
+  return {
+    configured: res?.configured ?? true,
+    envManaged: res?.envManaged ?? false,
+  };
+}
+
+export async function adminSetup(
+  password: string,
+  email?: string
+): Promise<{ success: boolean; session?: AdminSession; error?: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/admin/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password, email }),
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      const session: AdminSession = {
+        token: json.token,
+        adminName: json.admin.adminName,
+        email: json.admin.email,
+        role: json.admin.role,
+        expiresAt: json.admin.expiresAt,
+      };
+      return { success: true, session };
+    }
+    return { success: false, error: json.error || 'Setup failed' };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Network error during setup' };
+  }
+}
+
 export async function adminLogin(
   passwordOrPin: string,
   email?: string
-): Promise<{ success: boolean; session?: AdminSession; error?: string }> {
+): Promise<{ success: boolean; session?: AdminSession; error?: string; needsSetup?: boolean }> {
   try {
     const res = await fetch(`${API_BASE}/admin/login`, {
       method: 'POST',
@@ -377,9 +561,9 @@ export async function adminLogin(
       };
       return { success: true, session };
     }
-    return { success: false, error: json.error || 'Authentication failed' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Network error during login' };
+    return { success: false, error: json.error || 'Authentication failed', needsSetup: Boolean(json.needsSetup) };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Network error during login' };
   }
 }
 

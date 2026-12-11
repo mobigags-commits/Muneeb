@@ -263,6 +263,28 @@ export function addBranch(branch: Branch): Branch {
   return branch;
 }
 
+export function updateBranch(id: string, updated: Partial<Branch>): Branch | null {
+  const db = getDatabase();
+  const idx = db.branches.findIndex((b) => b.id === id);
+  if (idx >= 0) {
+    db.branches[idx] = { ...db.branches[idx], ...updated };
+    saveDatabase(db);
+    return db.branches[idx];
+  }
+  return null;
+}
+
+export function deleteBranch(id: string): boolean {
+  const db = getDatabase();
+  const initialLen = db.branches.length;
+  db.branches = db.branches.filter((b) => b.id !== id);
+  if (db.branches.length !== initialLen) {
+    saveDatabase(db);
+    return true;
+  }
+  return false;
+}
+
 export function addZTProduct(product: ZTProduct): ZTProduct {
   const db = getDatabase();
   db.ztProducts.unshift(product);
