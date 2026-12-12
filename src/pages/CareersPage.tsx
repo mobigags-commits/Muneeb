@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Briefcase, Send, CheckCircle, Award, Phone, Mail, MapPin, User, FileText, Sparkles, Clock } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
 import { TeacherApplication } from '../types';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 export const CareersPage: React.FC = () => {
   const { siteSettings, addApplication, setActivePage } = useAcademy();
@@ -56,9 +57,7 @@ export const CareersPage: React.FC = () => {
 
   const handleWhatsAppNotify = () => {
     const message = `Assalamu Alaikum Founder Muneeb Ur Rehman!\n\nI have submitted my official Teacher / Qari application on the Shaheen Al Zaitoon portal:\n\n• Application Ref: ${submittedAppId}\n• Name: ${fullName}\n• Gender: ${gender}\n• Qualification: ${qualification}\n• Experience: ${experienceYears}\n• Contact: ${phone}\n• City: ${city}\n• 8-Hour Shift: ${teachingShift}\n• Starting Salary: Rs. 50,000 PKR (increases over time)\n\nPlease review my credentials for online Quran teaching audition. JazakAllah Khair!`;
-    const cleanNumber = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    const fullNumber = cleanNumber.startsWith('92') ? cleanNumber : `92${cleanNumber.replace(/^0/, '')}`;
-    window.open(`https://wa.me/${fullNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, message));
   };
 
   return (

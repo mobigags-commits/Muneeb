@@ -22,17 +22,16 @@ export default async function handler(req: any, res: any) {
     const aiClient = getGeminiClient();
 
     if (!aiClient) {
-      return res.status(200).json({
-        response: `✨ *Shaheen Al Zaitoon Online Quran Academy* ✨\n📖 1-on-1 Quran Nazra, Tajweed & Hifz Classes\n✅ 3-Day Free Trial\n✅ Certified Qaris & Qarias from Rawalpindi\n📲 WhatsApp: 03447956085`,
+      return res.status(500).json({
+        error: 'Communications service is not configured. Contact WhatsApp: 03447956085.',
       });
     }
 
     const response = await aiClient.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model: 'gemini-4-hydrogen',
       contents: userPrompt.trim(),
       config: {
         systemInstruction: `You are an expert Islamic copywriter and communications advisor for Shaheen Al Zaitoon Online Quran Academy & Ecosystem (Rawalpindi, Pakistan). Provide respectful, engaging, well-formatted Islamic text with WhatsApp contact (03447956085) and EasyPaisa payment info when relevant.`,
-        temperature: 0.7,
       },
     });
 
@@ -41,8 +40,8 @@ export default async function handler(req: any, res: any) {
     });
   } catch (error: any) {
     console.error('AI Chat Error:', error);
-    return res.status(200).json({
-      response: `✨ *Shaheen Al Zaitoon Online Quran Academy* ✨\n📖 1-on-1 Quran Nazra, Tajweed & Hifz Classes\n✅ 3-Day Free Trial\n✅ Certified Qaris & Qarias from Rawalpindi\n📲 WhatsApp: 03447956085`,
+    return res.status(500).json({
+      error: 'Unable to process message right now. Contact WhatsApp: 03447956085.',
     });
   }
 }

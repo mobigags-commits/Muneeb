@@ -28,6 +28,7 @@ import {
 } from '../utils/weeklyPlanPricing';
 import { trackPaymentReceiptSubmission } from '../utils/googleAdsTracking';
 import { AcademyLogo } from './AcademyLogo';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 export type SupportedPaymentMethod =
   | 'easypaisa'
@@ -467,9 +468,7 @@ export const PaymentMethodForms: React.FC<PaymentMethodFormsProps> = ({
   const handleWhatsAppVerification = (receipt: PaymentReceipt) => {
     const message = `Assalamu Alaikum Founder Muneeb Ur Rehman!\n\nI have submitted my official tuition fee payment through the academy portal:\n\n• Voucher No: ${receipt.id}\n• Student: ${receipt.studentName}\n• Course: ${receipt.courseTitle}\n• Amount: Rs. ${receipt.amountPKR.toLocaleString()} PKR ($${receipt.amountUSD} USD)\n• Channel: ${receipt.senderBankOrWallet || receipt.paymentMethod}\n• Sender Details: ${receipt.senderAccountOrPhone}\n• Transaction ID / Ref: ${receipt.transactionId}\n• Date: ${receipt.date}\n• Status: ${receipt.status}\n\nPlease verify and confirm my enrollment. JazakAllah Khair!`;
 
-    const cleanNumber = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    const fullNumber = cleanNumber.startsWith('92') ? cleanNumber : `92${cleanNumber.replace(/^0/, '')}`;
-    window.open(`https://wa.me/${fullNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, message));
   };
 
   return (

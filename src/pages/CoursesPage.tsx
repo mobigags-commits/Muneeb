@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { BookOpen, CheckCircle, GraduationCap, Sparkles, Filter, Calendar, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { BookOpen, CheckCircle, GraduationCap, Filter, Calendar, Clock, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
-import { Course } from '../types';
+import { SafeImage } from '../components/SafeImage';
 import {
   WeeklyClassFrequency,
   WEEKLY_CLASS_PLANS,
@@ -147,10 +147,10 @@ export const CoursesPage: React.FC = () => {
                 className="bg-gradient-to-b from-red-900 to-red-950 border border-amber-500/30 rounded-2xl overflow-hidden shadow-xl hover:border-amber-400 transition-all flex flex-col justify-between group"
               >
                 <div className="relative h-48 overflow-hidden">
-                  <img
+                  <SafeImage
                     src={course.image}
+                    fallbackSrc="/images/quran-study-hero.jpg"
                     alt={course.title}
-                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-red-950 via-transparent to-transparent" />

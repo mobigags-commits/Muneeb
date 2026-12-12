@@ -39,25 +39,37 @@ export const AIChatAssistant: React.FC<{ embedded?: boolean }> = ({ embedded = f
         }),
       });
 
-      const data = await response.json();
-      const supportReply =
-        data.response ||
-        'Assalamu Alaikum! For quick response, please reach Founder Muneeb Ur Rehman directly on WhatsApp: 03447956085.';
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data?.error || !data?.response) {
+        const errorText =
+          typeof data?.error === 'string' && data.error.trim()
+            ? `${data.error} For immediate assistance, please contact Founder Muneeb Ur Rehman on WhatsApp: ${siteSettings.whatsappNumber}.`
+            : `Support assistant is temporarily unavailable right now. Please contact Founder Muneeb Ur Rehman directly on WhatsApp: ${siteSettings.whatsappNumber}.`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            sender: 'ai',
+            text: errorText,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        return;
+      }
 
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: supportReply,
+          text: data.response,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {
           sender: 'ai',
-          text: 'Assalamu Alaikum! Please feel free to contact Founder Muneeb Ur Rehman directly on WhatsApp: 03447956085 for instant support.',
+          text: `Unable to reach the academy support server. Please reach Founder Muneeb Ur Rehman directly on WhatsApp: ${siteSettings.whatsappNumber}.`,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { MapPin, Phone, MessageSquare, Send, CheckCircle, Shield, CreditCard, Building, Mail } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
 import { ContactMessage } from '../types';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 export const ContactPage: React.FC = () => {
   const { siteSettings, addContactMessage } = useAcademy();
@@ -39,9 +40,7 @@ export const ContactPage: React.FC = () => {
 
   const handleWhatsAppSend = () => {
     const text = `Assalamu Alaikum Founder Muneeb Ur Rehman!\n\nI have submitted an inquiry on the Shaheen Al Zaitoon Quran Academy portal:\n\n• Ticket ID: ${ticketId}\n• Name: ${name}\n• Phone: ${phone}\n• Subject: ${subject}\n• Message: ${message}\n\nPlease assist me. JazakAllah Khair!`;
-    const cleanNumber = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    const fullNumber = cleanNumber.startsWith('92') ? cleanNumber : `92${cleanNumber.replace(/^0/, '')}`;
-    window.open(`https://wa.me/${fullNumber}?text=${encodeURIComponent(text)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, text));
   };
 
   return (
@@ -81,9 +80,9 @@ export const ContactPage: React.FC = () => {
               Call: {siteSettings.contactNumber}
             </a>
             <a
-              href={`https://wa.me/92${siteSettings.whatsappNumber.replace(/^0/, '')}`}
+              href={buildWhatsAppUrl(siteSettings.whatsappNumber)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl shadow"
             >
               <MessageSquare className="w-4 h-4" />

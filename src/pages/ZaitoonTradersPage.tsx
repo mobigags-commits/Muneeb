@@ -3,6 +3,8 @@ import { ShoppingBag, Star, CheckCircle, Truck, Phone, Plus, Filter, Tag, Shield
 import { useAcademy } from '../context/AcademyContext';
 import { ZTProduct } from '../types';
 import { AdBanner } from '../components/AdBanner';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
+import { SafeImage } from '../components/SafeImage';
 
 export const ZaitoonTradersPage: React.FC = () => {
   const { ztProducts, addZTProduct, siteSettings, role } = useAcademy();
@@ -15,7 +17,7 @@ export const ZaitoonTradersPage: React.FC = () => {
   const [prodPrice, setProdPrice] = useState(2500);
   const [prodOrigPrice, setProdOrigPrice] = useState(3000);
   const [prodDesc, setProdDesc] = useState('');
-  const [prodImg, setProdImg] = useState('https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=800&q=80');
+  const [prodImg, setProdImg] = useState('/images/zaitoon-organic-goods.jpg');
   const [isSaving, setIsSaving] = useState(false);
 
   const categories = ['All', 'Dates & Honey', 'Ittar & Fragrances', 'Quran Pens & Rehal', 'Islamic Books', 'Modest Wear'];
@@ -27,8 +29,7 @@ export const ZaitoonTradersPage: React.FC = () => {
 
   const handleOrderWhatsApp = (prod: ZTProduct) => {
     const text = `Assalamu Alaikum ZT Traders! I would like to order "${prod.name}" (Price: PKR ${prod.pricePKR}). Please confirm stock and delivery address in Pakistan/Global.`;
-    const cleanPhone = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, text));
   };
 
   const handleAddProduct = async (e: React.FormEvent) => {
@@ -125,8 +126,9 @@ export const ZaitoonTradersPage: React.FC = () => {
               className="bg-gradient-to-br from-red-900 via-amber-950 to-red-900 border-2 border-amber-500/40 rounded-2xl overflow-hidden shadow-2xl flex flex-col justify-between group hover:border-amber-400 transition-all duration-300"
             >
               <div className="relative">
-                <img
+                <SafeImage
                   src={prod.image}
+                  fallbackSrc="/images/zaitoon-organic-goods.jpg"
                   alt={prod.name}
                   className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500"
                 />

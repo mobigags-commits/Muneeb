@@ -118,7 +118,7 @@ export const GrowthHubPage: React.FC = () => {
               Run AI Ad Campaigns Across Facebook, Instagram, WhatsApp & Website
             </h2>
             <p className="text-xs sm:text-sm text-red-200 max-w-2xl">
-              Auto-generate high-converting copy, headlines, audience targeting, and multi-channel scheduling with Gemini 3.6 Flash. Includes free group sharing & paid campaign management.
+              Auto-generate high-converting copy, headlines, audience targeting, and multi-channel scheduling with Academy AI Ad Engine. Includes free group sharing & paid campaign management.
             </p>
           </div>
 

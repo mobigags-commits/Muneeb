@@ -1,6 +1,8 @@
 import React from 'react';
 import { ExternalLink, Sparkles, Tag } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { openExternalUrl } from '../utils/externalLinks';
+import { SafeImage } from './SafeImage';
 
 export const AdBanner: React.FC<{
   placement?: 'Header Banner' | 'Sidebar Ad' | 'In-feed Featured' | 'Footer Banner';
@@ -16,7 +18,7 @@ export const AdBanner: React.FC<{
   const handleClick = () => {
     recordAdClick(matchingAd.id);
     if (matchingAd.linkUrl.startsWith('http')) {
-      window.open(matchingAd.linkUrl, '_blank');
+      openExternalUrl(matchingAd.linkUrl);
     } else {
       setActivePage(matchingAd.linkUrl as any);
     }
@@ -48,8 +50,9 @@ export const AdBanner: React.FC<{
       <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl group-hover:bg-amber-500/20 transition-all pointer-events-none" />
 
       <div className="flex flex-col md:flex-row items-center gap-4 relative z-10">
-        <img
+        <SafeImage
           src={matchingAd.imageUrl}
+          fallbackSrc="/images/quran-study-hero.jpg"
           alt={matchingAd.title}
           className="w-full md:w-48 h-32 object-cover rounded-xl border border-amber-500/30 shrink-0"
         />

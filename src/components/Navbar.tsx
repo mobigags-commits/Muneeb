@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   BookOpen,
   Phone,
@@ -40,6 +40,8 @@ import { EcosystemBar } from './EcosystemBar';
 import { AcademyLogo } from './AcademyLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
+import { buildWhatsAppUrl } from '../utils/externalLinks';
+
 export const Navbar: React.FC = () => {
   const {
     activePage,
@@ -51,12 +53,39 @@ export const Navbar: React.FC = () => {
     theme,
     toggleTheme,
     siteSettings,
+    courses,
     searchQuery,
     setSearchQuery,
   } = useAcademy();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pagesMenuOpen, setPagesMenuOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const pagesDropdownRef = useRef<HTMLDivElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      if (pagesDropdownRef.current && !pagesDropdownRef.current.contains(event.target as Node)) {
+        setPagesMenuOpen(false);
+      }
+      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPagesMenuOpen(false);
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const mainNavItems: { id: PageId; label: string; labelUrdu?: string; icon: any }[] = [
     { id: 'home', label: 'Home', labelUrdu: 'صفحہ اول', icon: BookOpen },
@@ -98,26 +127,55 @@ export const Navbar: React.FC = () => {
     { id: 'teacher-portal', label: '★ Teachers Portal (اساتذہ پورٹل • شروع میں 50,000 + وقت کے ساتھ اضافہ)', group: 'Portals', icon: Award },
     { id: 'student-portal', label: '11. Student Portal', group: 'Portals', icon: UserCheck },
     { id: 'parent-portal', label: '12. Parent Portal', group: 'Portals', icon: Shield },
-    { id: 'admissions', label: '12. Online Admissions & Free Trial', group: 'Academic', icon: FileText },
-    { id: 'fee-payment', label: '13. Fee & EasyPaisa (03447956085)', group: 'Finance', icon: CreditCard },
-    { id: 'wallet', label: '14. Wallet: Deposit & Withdraw (ڈپازٹ و ودڈرا)', group: 'Finance', icon: Wallet },
-    { id: 'live-classes', label: '15. Live Classes Studio', group: 'Academic', icon: Calendar },
-    { id: 'certificates', label: '15. Certificates Verification', group: 'Academic', icon: Award },
-    { id: 'gallery', label: '16. Photo & Video Gallery', group: 'Media', icon: ImageIcon },
-    { id: 'blog', label: '17. Islamic Articles & Blog', group: 'Media', icon: FileText },
-    { id: 'testimonials', label: '18. Student Testimonials', group: 'Social', icon: Sparkles },
-    { id: 'faq', label: '19. Frequently Asked Questions', group: 'Support', icon: HelpCircle },
-    { id: 'contact', label: '20. Contact Us (Rawalpindi HQ)', group: 'Support', icon: MapPin },
-    { id: 'careers', label: '21. Teacher Careers Application', group: 'Support', icon: Briefcase },
-    { id: 'privacy', label: '22. Privacy Policy', group: 'Legal', icon: Shield },
-    { id: 'terms', label: '23. Terms & Conditions', group: 'Legal', icon: FileText },
-    { id: 'disclaimer', label: '24. Legal & Educational Disclaimer', group: 'Legal', icon: AlertTriangle },
-    { id: 'cookie-policy', label: '25. Cookie Policy & Preferences', group: 'Legal', icon: Cookie },
-    { id: 'security-settings', label: '26. Security & Account Settings', group: 'Portals', icon: Shield },
-    { id: 'donations', label: '27. Sadaqah Jariyah & Donations', group: 'Finance', icon: Heart },
-    { id: 'help-support', label: '28. Help Desk & Support Desk', group: 'Support', icon: MessageSquare },
+    { id: 'admissions', label: '13. Online Admissions & Free Trial', group: 'Academic', icon: FileText },
+    { id: 'fee-payment', label: '14. Fee & EasyPaisa (03447956085)', group: 'Finance', icon: CreditCard },
+    { id: 'wallet', label: '15. Wallet: Deposit & Withdraw (ڈپازٹ و ودڈرا)', group: 'Finance', icon: Wallet },
+    { id: 'live-classes', label: '16. Live Classes Studio', group: 'Academic', icon: Calendar },
+    { id: 'certificates', label: '17. Certificates Verification', group: 'Academic', icon: Award },
+    { id: 'gallery', label: '18. Photo & Video Gallery', group: 'Media', icon: ImageIcon },
+    { id: 'blog', label: '19. Islamic Articles & Blog', group: 'Media', icon: FileText },
+    { id: 'testimonials', label: '20. Student Testimonials', group: 'Social', icon: Sparkles },
+    { id: 'faq', label: '21. Frequently Asked Questions', group: 'Support', icon: HelpCircle },
+    { id: 'contact', label: '22. Contact Us (Rawalpindi HQ)', group: 'Support', icon: MapPin },
+    { id: 'careers', label: '23. Teacher Careers Application', group: 'Support', icon: Briefcase },
+    { id: 'privacy', label: '24. Privacy Policy', group: 'Legal', icon: Shield },
+    { id: 'terms', label: '25. Terms & Conditions', group: 'Legal', icon: FileText },
+    { id: 'disclaimer', label: '26. Legal & Educational Disclaimer', group: 'Legal', icon: AlertTriangle },
+    { id: 'cookie-policy', label: '27. Cookie Policy & Preferences', group: 'Legal', icon: Cookie },
+    { id: 'security-settings', label: '28. Security & Account Settings', group: 'Portals', icon: Shield },
+    { id: 'donations', label: '29. Sadaqah Jariyah & Donations', group: 'Finance', icon: Heart },
+    { id: 'help-support', label: '30. Help Desk & Support Desk', group: 'Support', icon: MessageSquare },
     { id: 'admin-portal', label: '★ Super Admin & Owner CMS', group: 'Management', icon: Sparkles },
   ];
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const pageMatches = allPageLinks
+      .filter((p) => p.label.toLowerCase().includes(q) || p.group.toLowerCase().includes(q))
+      .slice(0, 6)
+      .map((p) => ({
+        key: `page-${p.id}`,
+        title: p.label.replace(/^\d+\.\s*/, ''),
+        subtitle: `${p.group} Page`,
+        pageId: p.id,
+      }));
+    const courseMatches = courses
+      .filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.category.toLowerCase().includes(q) ||
+          c.description.toLowerCase().includes(q)
+      )
+      .slice(0, 4)
+      .map((c) => ({
+        key: `course-${c.id}`,
+        title: c.title,
+        subtitle: `Course • Rs. ${c.feePKR.toLocaleString()}/mo`,
+        pageId: 'courses' as PageId,
+      }));
+    return [...courseMatches, ...pageMatches].slice(0, 8);
+  }, [searchQuery, courses]);
 
   return (
     <header className="sticky top-0 z-50 shadow-2xl">
@@ -145,9 +203,9 @@ export const Navbar: React.FC = () => {
             </a>
             <span className="hidden sm:inline text-red-400">•</span>
             <a
-              href={`https://wa.me/92${siteSettings.whatsappNumber.replace(/^0/, '')}`}
+              href={buildWhatsAppUrl(siteSettings.whatsappNumber)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-emerald-300 font-bold hover:text-emerald-200 transition-colors"
             >
               <MessageSquare className="w-4 h-4 text-emerald-400" />
@@ -252,15 +310,63 @@ export const Navbar: React.FC = () => {
             </div>
 
             {/* Search Bar (Desktop) */}
-            <div className="hidden xl:flex items-center relative max-w-xs w-full shrink ml-2">
+            <div ref={searchContainerRef} className="hidden xl:flex items-center relative max-w-xs w-full shrink ml-2">
               <input
                 type="text"
                 placeholder="Search courses, Qaris, fees..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-red-950/80 text-amber-100 placeholder-red-300/70 pl-9 pr-3 py-2 rounded-full text-sm border border-red-700/80 focus:outline-none focus:border-amber-400"
+                onFocus={() => setSearchFocused(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchResults.length > 0) {
+                    e.preventDefault();
+                    setActivePage(searchResults[0].pageId);
+                    setSearchQuery('');
+                    setSearchFocused(false);
+                  }
+                }}
+                className="w-full bg-red-950/80 text-amber-100 placeholder-red-300/70 pl-9 pr-8 py-2 rounded-full text-sm border border-red-700/80 focus:outline-none focus:border-amber-400"
               />
               <Search className="w-4 h-4 text-amber-400 absolute left-3 top-2.5" />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-2.5 text-red-300 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+
+              {searchFocused && searchQuery.trim().length > 0 && (
+                <div className="absolute left-0 top-12 w-80 bg-red-950 border-2 border-amber-500/50 rounded-xl shadow-2xl p-2 z-50 max-h-80 overflow-y-auto">
+                  {searchResults.length > 0 ? (
+                    searchResults.map((res) => (
+                      <button
+                        key={res.key}
+                        type="button"
+                        onClick={() => {
+                          setActivePage(res.pageId);
+                          setSearchQuery('');
+                          setSearchFocused(false);
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-red-900 transition-colors flex flex-col"
+                      >
+                        <span className="text-xs font-bold text-amber-200">{res.title}</span>
+                        <span className="text-[11px] text-red-300">{res.subtitle}</span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="px-3 py-2.5 text-xs text-red-200">
+                      No matching pages or courses for "{searchQuery}".
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Nav Menu Items (Desktop) */}
@@ -284,10 +390,12 @@ export const Navbar: React.FC = () => {
                 );
               })}
 
-              {/* 20-Pages Mega Selector Dropdown */}
-              <div className="relative">
+              {/* All Pages Mega Selector Dropdown */}
+              <div ref={pagesDropdownRef} className="relative">
                 <button
+                  type="button"
                   onClick={() => setPagesMenuOpen(!pagesMenuOpen)}
+                  aria-expanded={pagesMenuOpen}
                   className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-bold transition-all ${
                     pagesMenuOpen
                       ? 'bg-amber-400 text-red-950'
@@ -296,17 +404,16 @@ export const Navbar: React.FC = () => {
                 >
                   <Layers className="w-4 h-4 text-amber-300" />
                   <span>All Pages</span>
-                  <ChevronDown className="w-4 h-4" />
+                  <ChevronDown className={`w-4 h-4 transition-transform ${pagesMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {pagesMenuOpen && (
                   <div
                     className="absolute right-0 mt-2 w-88 bg-red-950 border-2 border-amber-500/50 rounded-xl shadow-2xl p-3 z-50 max-h-[80vh] overflow-y-auto"
-                    onMouseLeave={() => setPagesMenuOpen(false)}
                   >
                     <div className="text-xs font-bold uppercase tracking-wider text-amber-300 px-2 py-1.5 mb-2 border-b border-red-800 flex items-center justify-between">
                       <span>Academy Directory</span>
-                      <span className="text-xs text-red-300 font-semibold">41 Pages</span>
+                      <span className="text-xs text-red-300 font-semibold">{allPageLinks.length} Pages</span>
                     </div>
 
                     <div className="grid grid-cols-1 gap-1">
@@ -375,15 +482,57 @@ export const Navbar: React.FC = () => {
               <PWAInstallButton variant="mobile" />
             </div>
 
-            <div>
+            <div className="relative">
               <input
                 type="text"
-                placeholder="Search Academy..."
+                placeholder="Search Academy pages & courses..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-red-900 text-amber-100 placeholder-red-300/60 px-3.5 py-2.5 rounded-lg text-sm border border-red-700"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchResults.length > 0) {
+                    e.preventDefault();
+                    setActivePage(searchResults[0].pageId);
+                    setSearchQuery('');
+                    setMobileMenuOpen(false);
+                  }
+                }}
+                className="w-full bg-red-900 text-amber-100 placeholder-red-300/60 pl-3.5 pr-9 py-2.5 rounded-lg text-sm border border-red-700"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear mobile search"
+                  className="absolute right-3 top-3 text-red-200 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
+
+            {searchQuery.trim().length > 0 && (
+              <div className="bg-red-900/90 border border-amber-500/40 rounded-lg p-2 space-y-1">
+                {searchResults.length > 0 ? (
+                  searchResults.map((res) => (
+                    <button
+                      key={`mob-${res.key}`}
+                      type="button"
+                      onClick={() => {
+                        setActivePage(res.pageId);
+                        setSearchQuery('');
+                        setMobileMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-md hover:bg-red-800 flex flex-col"
+                    >
+                      <span className="text-xs font-bold text-amber-200">{res.title}</span>
+                      <span className="text-[11px] text-red-200">{res.subtitle}</span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="px-3 py-1.5 text-xs text-red-200">No matches found.</div>
+                )}
+              </div>
+            )}
 
             <div className="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">
               Page Navigator

@@ -246,7 +246,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 19600,
     feeUSD: 70,
-    featuredImage: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/quran-study-hero.jpg',
   },
 
   'noorani-qaida': {
@@ -420,7 +420,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 19600,
     feeUSD: 70,
-    featuredImage: 'https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/tajweed-calligraphy.jpg',
   },
 
   'quran-reading': {
@@ -585,7 +585,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 22400,
     feeUSD: 80,
-    featuredImage: 'https://images.unsplash.com/photo-1542816417-0983cbe33577?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/islamic-library-study.jpg',
   },
 
   'online-tajweed-classes': {
@@ -761,7 +761,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 22400,
     feeUSD: 80,
-    featuredImage: 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/quran-study-hero.jpg',
   },
 
   'online-hifz-quran-classes': {
@@ -926,7 +926,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 26600,
     feeUSD: 95,
-    featuredImage: 'https://images.unsplash.com/photo-1542816417-0983cbe33577?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/islamic-library-study.jpg',
   },
 
   'quran-translation': {
@@ -1071,7 +1071,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 23800,
     feeUSD: 85,
-    featuredImage: 'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/islamic-community-banner.jpg',
   },
 
   'quran-tafseer': {
@@ -1216,7 +1216,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 23800,
     feeUSD: 85,
-    featuredImage: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/tajweed-calligraphy.jpg',
   },
 
   'quran-classes-for-kids': {
@@ -1382,7 +1382,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 19600,
     feeUSD: 70,
-    featuredImage: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/quran-study-hero.jpg',
   },
 
   'quran-for-beginners': {
@@ -1533,7 +1533,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 19600,
     feeUSD: 70,
-    featuredImage: 'https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/tajweed-calligraphy.jpg',
   },
 
   'quran-classes-for-adults': {
@@ -1688,7 +1688,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 22400,
     feeUSD: 80,
-    featuredImage: 'https://images.unsplash.com/photo-1542816417-0983cbe82752?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/islamic-community-banner.jpg',
   },
 
   'quran-classes-for-ladies': {
@@ -1854,7 +1854,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 22400,
     feeUSD: 80,
-    featuredImage: 'https://images.unsplash.com/photo-1564121211835-e88c852648ab?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/quran-teacher-studio.jpg',
   },
 
   'online-islamic-studies': {
@@ -1999,7 +1999,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 18200,
     feeUSD: 65,
-    featuredImage: 'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/quran-teacher-studio.jpg',
   },
 
   'quranic-arabic': {
@@ -2146,7 +2146,7 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 23800,
     feeUSD: 85,
-    featuredImage: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/tajweed-calligraphy.jpg',
   },
 
   'salah-and-duas': {
@@ -2293,6 +2293,6 @@ export const seoCoursesList: Record<string, SeoCourseData> = {
     ],
     feePKR: 18200,
     feeUSD: 65,
-    featuredImage: 'https://images.unsplash.com/photo-1564121211835-e88c852648ab?auto=format&fit=crop&w=1200&q=80',
+    featuredImage: '/images/islamic-library-study.jpg',
   },
 };

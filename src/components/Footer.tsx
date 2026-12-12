@@ -335,7 +335,7 @@ export const Footer: React.FC = () => {
                 </span>
               </div>
               <a
-                href={siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/REPLACE_WITH_MY_GROUP_LINK'}
+                href={siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/shaheenalzaitoonquranacademy'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#1877F2] hover:bg-[#166fe5] text-white font-bold text-xs sm:text-sm py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-transform hover:scale-102 shadow-md"
@@ -355,7 +355,7 @@ export const Footer: React.FC = () => {
             <span className="text-sm text-red-200 font-medium">Follow & Connect:</span>
             {/* Highlighted Facebook Button */}
             <a
-              href={siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/REPLACE_WITH_MY_GROUP_LINK'}
+              href={siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/shaheenalzaitoonquranacademy'}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-[#1877F2] hover:bg-[#166fe5] text-white px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-md transition-all transform hover:-translate-y-0.5"
@@ -386,8 +386,8 @@ export const Footer: React.FC = () => {
             <PWAInstallButton variant="footer" className="text-xs sm:text-sm py-1.5 px-3.5" />
           </div>
 
-          <div className="text-xs sm:text-sm text-slate-300">
-            Official Group Link Config: <code className="text-amber-300 font-mono text-xs bg-red-900/40 px-2 py-0.5 rounded border border-red-800">{siteSettings.facebookGroupUrl}</code>
+          <div className="text-xs sm:text-sm text-amber-300/90 font-medium">
+            24/7 Global Support • Rawalpindi HQ, Pakistan
           </div>
         </div>
 

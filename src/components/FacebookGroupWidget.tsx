@@ -12,6 +12,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { SafeImage } from './SafeImage';
 
 interface FacebookGroupWidgetProps {
   variant?: 'full' | 'card' | 'banner' | 'compact';
@@ -27,7 +28,7 @@ export const FacebookGroupWidget: React.FC<FacebookGroupWidgetProps> = ({
   const { siteSettings, setActivePage } = useAcademy();
   const [copied, setCopied] = useState(false);
 
-  const groupUrl = siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/REPLACE_WITH_MY_GROUP_LINK';
+  const groupUrl = siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/shaheenalzaitoonquranacademy';
   const groupName = siteSettings.facebookGroupName || 'Shaheen Al Zaitoon Official Facebook Community';
   const groupDescription =
     siteSettings.facebookGroupDescription ||
@@ -35,7 +36,7 @@ export const FacebookGroupWidget: React.FC<FacebookGroupWidgetProps> = ({
   const memberCount = siteSettings.facebookGroupMembers || 92400;
   const coverImage =
     siteSettings.facebookGroupCoverImage ||
-    'https://images.unsplash.com/photo-1542816417-0983cbe82752?auto=format&fit=crop&w=1200&q=80';
+    '/images/islamic-community-banner.jpg';
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(groupUrl);
@@ -123,7 +124,7 @@ export const FacebookGroupWidget: React.FC<FacebookGroupWidgetProps> = ({
         id="fb-group-card-widget"
       >
         <div className="relative h-32 overflow-hidden">
-          <img
+          <SafeImage
             src={coverImage}
             alt="Facebook Group Cover"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -176,7 +177,7 @@ export const FacebookGroupWidget: React.FC<FacebookGroupWidgetProps> = ({
     >
       {/* Cover Header */}
       <div className="relative h-48 sm:h-60 overflow-hidden">
-        <img
+        <SafeImage
           src={coverImage}
           alt="Facebook Group Cover Banner"
           className="w-full h-full object-cover"

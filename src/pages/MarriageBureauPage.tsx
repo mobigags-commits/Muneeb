@@ -3,6 +3,7 @@ import { Heart, ShieldCheck, UserCheck, Phone, Plus, Lock, CheckCircle2, Search 
 import { useAcademy } from '../context/AcademyContext';
 import { MatrimonialProfile } from '../types';
 import { AdBanner } from '../components/AdBanner';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 export const MarriageBureauPage: React.FC = () => {
   const { matrimonialProfiles, addMatrimonialProfile, siteSettings, role } = useAcademy();
@@ -35,8 +36,7 @@ export const MarriageBureauPage: React.FC = () => {
 
   const handleInquireProfile = (profile: MatrimonialProfile) => {
     const text = `Assalamu Alaikum Shaheen Nikah Bureau! I am inquiring regarding Proposal Code: "${profile.code}" (${profile.gender}, ${profile.age} yrs, ${profile.profession}, ${profile.city}). Please share family contact procedure.`;
-    const cleanPhone = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, text));
   };
 
   const handleAddProfile = async (e: React.FormEvent) => {

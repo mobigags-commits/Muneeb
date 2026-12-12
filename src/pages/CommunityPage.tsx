@@ -32,7 +32,7 @@ export const CommunityPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'community' | 'discussions' | 'docs'>('community');
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  const groupUrl = siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/REPLACE_WITH_MY_GROUP_LINK';
+  const groupUrl = siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/shaheenalzaitoonquranacademy';
 
   const handleCopyGroupUrl = () => {
     navigator.clipboard.writeText(groupUrl);

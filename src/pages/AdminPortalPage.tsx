@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Sparkles,
   Save,
@@ -34,16 +34,23 @@ import {
   X,
   AlertTriangle,
   UserCheck,
-  LayoutDashboard
+  LayoutDashboard,
+  ShoppingBag,
+  Megaphone,
+  Globe,
+  Building,
+  Edit3,
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
 import { AcademyLogo } from '../components/AcademyLogo';
+import { ConfirmDialog, ToastBanner, ToastMessage } from '../components/ToastConfirm';
+import { buildWhatsAppUrl } from '../utils/externalLinks';
+import { getAdminStatus } from '../utils/apiClient';
 
 // Helper to trigger instant CSV downloads from database tables
-function exportToCSV(filename: string, rows: Record<string, any>[]) {
+function exportToCSV(filename: string, rows: Record<string, any>[]): boolean {
   if (!rows || !rows.length) {
-    alert('No records available to export.');
-    return;
+    return false;
   }
   const headers = Object.keys(rows[0]);
   const csvContent = [
@@ -67,6 +74,8 @@ function exportToCSV(filename: string, rows: Record<string, any>[]) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  return true;
 }
 
 export const AdminPortalPage: React.FC = () => {
@@ -80,11 +89,22 @@ export const AdminPortalPage: React.FC = () => {
     updateStudent,
     deleteStudent,
     courses,
+    addCourse,
+    updateCourse,
+    deleteCourse,
     branches,
+    addBranch,
+    deleteBranch,
     announcements,
     ztProducts,
+    addZTProduct,
+    deleteZTProduct,
     matrimonialProfiles,
+    addMatrimonialProfile,
+    deleteMatrimonialProfile,
     adCampaigns,
+    toggleAdStatus,
+    deleteAdCampaign,
     referrals,
     affiliatePartners,
     applications,
@@ -106,6 +126,7 @@ export const AdminPortalPage: React.FC = () => {
     deleteWalletTransaction,
     adminSession,
     adminLogin,
+    adminSetup,
     adminLogout,
   } = useAcademy();
 
@@ -127,17 +148,85 @@ export const AdminPortalPage: React.FC = () => {
     | 'matrimonial'
   >('overview');
 
-  // Admin Login Form State
-  const [loginEmail, setLoginEmail] = useState('mobigags@gmail.com');
+  // Admin Login & Setup State
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPin, setLoginPin] = useState('');
+  const [confirmSetupPin, setConfirmSetupPin] = useState('');
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [adminConfigured, setAdminConfigured] = useState<boolean>(true);
+  const [adminStatusLoading, setAdminStatusLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let mounted = true;
+    getAdminStatus()
+      .then((status) => {
+        if (mounted) {
+          setAdminConfigured(status.configured);
+        }
+      })
+      .finally(() => {
+        if (mounted) setAdminStatusLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [adminSession]);
+
+  // Toast & Confirm Dialog State
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+
+  const showToast = (text: string, type: ToastMessage['type'] = 'success') => {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const handleExport = (filename: string, rows: Record<string, any>[]) => {
+    const ok = exportToCSV(filename, rows);
+    if (!ok) {
+      showToast('No records available to export.', 'info');
+    } else {
+      showToast(`Exported ${rows.length} record(s) to CSV.`, 'success');
+    }
+  };
 
   // Table Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+
+  // CRUD Form States for Courses / Branches / ZT / Matrimonial
+  const [newCourseTitle, setNewCourseTitle] = useState('');
+  const [newCourseCategory, setNewCourseCategory] = useState<'qaida' | 'tajweed' | 'hifz' | 'translation' | 'ladies' | 'kids' | 'arabic'>('tajweed');
+  const [newCourseFeePKR, setNewCourseFeePKR] = useState(19600);
+  const [newCourseFeeUSD, setNewCourseFeeUSD] = useState(70);
+  const [newCourseDuration, setNewCourseDuration] = useState('6 Months');
+  const [newCourseDesc, setNewCourseDesc] = useState('');
+
+  const [newBranchName, setNewBranchName] = useState('');
+  const [newBranchCity, setNewBranchCity] = useState('');
+  const [newBranchCountry, setNewBranchCountry] = useState('Pakistan');
+  const [newBranchPhone, setNewBranchPhone] = useState(siteSettings.whatsappNumber);
+  const [newBranchManager, setNewBranchManager] = useState('');
+  const [newBranchAddress, setNewBranchAddress] = useState('');
+
+  const [newZTName, setNewZTName] = useState('');
+  const [newZTCategory, setNewZTCategory] = useState<'Dates & Honey' | 'Ittar & Fragrances' | 'Quran Pens & Rehal' | 'Islamic Books' | 'Modest Wear'>('Dates & Honey');
+  const [newZTPrice, setNewZTPrice] = useState(2500);
+  const [newZTDesc, setNewZTDesc] = useState('');
+
+  const [newMatGender, setNewMatGender] = useState<'Male' | 'Female'>('Male');
+  const [newMatAge, setNewMatAge] = useState(26);
+  const [newMatProfession, setNewMatProfession] = useState('');
+  const [newMatCity, setNewMatCity] = useState('Rawalpindi');
+  const [newMatQual, setNewMatQual] = useState('');
+  const [newMatDesc, setNewMatDesc] = useState('');
 
   // Site Settings Form
   const [academyName, setAcademyName] = useState(siteSettings.academyName);
@@ -148,8 +237,12 @@ export const AdminPortalPage: React.FC = () => {
   const [easyPaisaNumber, setEasyPaisaNumber] = useState(siteSettings.easyPaisaAccountNumber);
   const [motherMemorialName, setMotherMemorialName] = useState(siteSettings.motherMemorialName);
   const [heroHeadline, setHeroHeadline] = useState(siteSettings.heroHeadline);
-  const [facebookGroupUrl, setFacebookGroupUrl] = useState(siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/REPLACE_WITH_MY_GROUP_LINK');
-  const [facebookGroupName, setFacebookGroupName] = useState(siteSettings.facebookGroupName || 'Shaheen Al Zaitoon Official Facebook Community');
+  const [facebookGroupUrl, setFacebookGroupUrl] = useState(
+    siteSettings.facebookGroupUrl || 'https://www.facebook.com/groups/shaheenalzaitoonquranacademy'
+  );
+  const [facebookGroupName, setFacebookGroupName] = useState(
+    siteSettings.facebookGroupName || 'Shaheen Al Zaitoon Official Facebook Community'
+  );
   const [facebookGroupMembers, setFacebookGroupMembers] = useState(siteSettings.facebookGroupMembers || 92400);
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -160,20 +253,43 @@ export const AdminPortalPage: React.FC = () => {
     setIsSyncing(true);
     await refreshFromCloud();
     setIsSyncing(false);
+    showToast('Cloud database refreshed.', 'success');
   };
 
-  // Login handler
+  // Login or First-Time Owner Setup Handler
   const handleAdminLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
     if (!loginPin.trim()) {
-      setLoginError('Please enter your Master PIN or Password.');
+      setLoginError('Please enter your admin password.');
       return;
     }
+
+    if (!adminConfigured) {
+      if (loginPin.trim().length < 8) {
+        setLoginError('Owner admin password must be at least 8 characters long.');
+        return;
+      }
+      if (loginPin.trim() !== confirmSetupPin.trim()) {
+        setLoginError('Passwords do not match. Please re-enter.');
+        return;
+      }
+      setIsLoggingIn(true);
+      const res = await adminSetup(loginPin.trim(), loginEmail.trim() || undefined);
+      setIsLoggingIn(false);
+      if (!res.success) {
+        setLoginError(res.error || 'Owner admin setup failed.');
+      }
+      return;
+    }
+
     setIsLoggingIn(true);
-    const result = await adminLogin(loginPin.trim(), loginEmail.trim());
+    const result = await adminLogin(loginPin.trim(), loginEmail.trim() || undefined);
     setIsLoggingIn(false);
     if (!result.success) {
+      if (result.error?.toLowerCase().includes('not initialized') || result.error?.toLowerCase().includes('setup')) {
+        setAdminConfigured(false);
+      }
       setLoginError(result.error || 'Authentication failed. Check your credentials.');
     }
   };
@@ -198,6 +314,7 @@ export const AdminPortalPage: React.FC = () => {
     });
     setIsSaving(false);
     setSaved(true);
+    showToast('Site settings published to cloud database.', 'success');
     setTimeout(() => setSaved(false), 4000);
   };
 
@@ -328,7 +445,7 @@ export const AdminPortalPage: React.FC = () => {
   }, [subscribers, searchQuery]);
 
   // -------------------------------------------------------------------------
-  // RESTRICTED AUTHENTICATION GATE
+  // RESTRICTED AUTHENTICATION GATE (First-Time Owner Setup or Admin Login)
   // -------------------------------------------------------------------------
   if (!adminSession) {
     return (
@@ -343,23 +460,17 @@ export const AdminPortalPage: React.FC = () => {
               <span>Owner & Admin Security Gate</span>
             </div>
             <h1 className="text-2xl font-serif font-bold text-amber-100">
-              Admin Portal Login
+              {adminStatusLoading
+                ? 'Checking Security Status...'
+                : !adminConfigured
+                ? 'First-Time Owner Admin Setup'
+                : 'Admin Portal Sign In'}
             </h1>
             <p className="text-xs text-red-200">
-              Restricted management console for Founder <strong>{siteSettings.ownerName}</strong> and authorized Rawalpindi HQ administration.
+              {!adminConfigured
+                ? `Create a secure owner administrator password (minimum 8 characters) to lock ${siteSettings.academyName}.`
+                : `Restricted management console for Founder ${siteSettings.ownerName} and authorized Rawalpindi HQ administration.`}
             </p>
-          </div>
-
-          <div className="bg-red-950/80 border border-amber-500/30 rounded-2xl p-4 text-xs space-y-2">
-            <div className="text-amber-300 font-bold flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>Authorized Owner Credentials</span>
-            </div>
-            <div className="text-stone-300 space-y-1 text-[11px]">
-              <div>• Email: <strong className="text-white">mobigags@gmail.com</strong></div>
-              <div>• Master PIN / WhatsApp: <strong className="text-emerald-400 font-mono">03447956085</strong></div>
-              <div>• Or Password: <strong className="text-amber-200 font-mono">Shaheen2026!</strong></div>
-            </div>
           </div>
 
           {loginError && (
@@ -369,53 +480,87 @@ export const AdminPortalPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleAdminLoginSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-amber-200 mb-1">
-                Admin Email / Account
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-red-400 absolute left-3 top-3" />
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="mobigags@gmail.com"
-                  className="w-full bg-red-950 border border-red-700 text-white rounded-xl pl-9 pr-3 py-2.5 text-xs focus:outline-none focus:border-amber-400"
-                />
-              </div>
+          {adminStatusLoading ? (
+            <div className="flex items-center justify-center py-6">
+              <div className="w-6 h-6 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
             </div>
-
-            <div>
-              <label className="block text-xs font-bold text-amber-200 mb-1">
-                Master Security PIN or Password
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-red-400 absolute left-3 top-3" />
-                <input
-                  type="password"
-                  required
-                  value={loginPin}
-                  onChange={(e) => setLoginPin(e.target.value)}
-                  placeholder="Enter 03447956085 or Shaheen2026!"
-                  className="w-full bg-red-950 border border-red-700 text-white rounded-xl pl-9 pr-3 py-2.5 text-xs focus:outline-none focus:border-amber-400 font-mono"
-                />
+          ) : (
+            <form onSubmit={handleAdminLoginSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-amber-200 mb-1">
+                  Admin Email (Optional)
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-red-400 absolute left-3 top-3" />
+                  <input
+                    type="email"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="admin@academy.example"
+                    autoComplete="email"
+                    className="w-full bg-red-950 border border-red-700 text-white rounded-xl pl-9 pr-3 py-2.5 text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-red-950 font-bold py-3 rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              {isLoggingIn ? (
-                <div className="w-4 h-4 border-2 border-red-950 border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <ShieldCheck className="w-4 h-4" />
+              <div>
+                <label className="block text-xs font-bold text-amber-200 mb-1">
+                  {!adminConfigured ? 'Create Owner Password (min 8 chars)' : 'Admin Security Password'}
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-red-400 absolute left-3 top-3" />
+                  <input
+                    type="password"
+                    required
+                    value={loginPin}
+                    onChange={(e) => setLoginPin(e.target.value)}
+                    placeholder={!adminConfigured ? 'Minimum 8 characters' : 'Enter admin password'}
+                    autoComplete={!adminConfigured ? 'new-password' : 'current-password'}
+                    className="w-full bg-red-950 border border-red-700 text-white rounded-xl pl-9 pr-3 py-2.5 text-xs focus:outline-none focus:border-amber-400 font-mono"
+                  />
+                </div>
+              </div>
+
+              {!adminConfigured && (
+                <div>
+                  <label className="block text-xs font-bold text-amber-200 mb-1">
+                    Confirm Owner Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-red-400 absolute left-3 top-3" />
+                    <input
+                      type="password"
+                      required
+                      value={confirmSetupPin}
+                      onChange={(e) => setConfirmSetupPin(e.target.value)}
+                      placeholder="Re-enter owner password"
+                      autoComplete="new-password"
+                      className="w-full bg-red-950 border border-red-700 text-white rounded-xl pl-9 pr-3 py-2.5 text-xs focus:outline-none focus:border-amber-400 font-mono"
+                    />
+                  </div>
+                </div>
               )}
-              <span>{isLoggingIn ? 'Authenticating...' : 'Sign In as Super Admin'}</span>
-            </button>
-          </form>
+
+              <button
+                type="submit"
+                disabled={isLoggingIn}
+                className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-red-950 font-bold py-3 rounded-xl text-xs shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              >
+                {isLoggingIn ? (
+                  <div className="w-4 h-4 border-2 border-red-950 border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <ShieldCheck className="w-4 h-4" />
+                )}
+                <span>
+                  {isLoggingIn
+                    ? 'Authenticating...'
+                    : !adminConfigured
+                    ? 'Create Owner Account & Enter'
+                    : 'Sign In as Super Admin'}
+                </span>
+              </button>
+            </form>
+          )}
 
           <div className="text-center">
             <button
@@ -577,6 +722,56 @@ export const AdminPortalPage: React.FC = () => {
           </button>
 
           <button
+            onClick={() => { setActiveTab('courses'); setSearchQuery(''); setStatusFilter('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'courses' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Courses ({courses.length})</span>
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('branches'); setSearchQuery(''); setStatusFilter('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'branches' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Branches ({branches.length})</span>
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('ads'); setSearchQuery(''); setStatusFilter('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'ads' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
+            }`}
+          >
+            <Megaphone className="w-3.5 h-3.5" />
+            <span>Ads ({adCampaigns.length})</span>
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('zt'); setSearchQuery(''); setStatusFilter('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'zt' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>ZT Store ({ztProducts.length})</span>
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('matrimonial'); setSearchQuery(''); setStatusFilter('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'matrimonial' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
+            }`}
+          >
+            <Heart className="w-3.5 h-3.5" />
+            <span>Nikah Bureau ({matrimonialProfiles.length})</span>
+          </button>
+
+          <button
             onClick={() => { setActiveTab('settings'); setSearchQuery(''); setStatusFilter('all'); }}
             className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === 'settings' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
@@ -617,7 +812,7 @@ export const AdminPortalPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={() =>
-                    exportToCSV('shaheen-all-submissions-summary', [
+                    handleExport('shaheen-all-submissions-summary', [
                       {
                         TotalSubmissions: totalSubmissions,
                         AdmissionsCount: students.length,
@@ -809,7 +1004,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-payments', filteredPayments)}
+                  onClick={() => handleExport('shaheen-payments', filteredPayments)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -908,11 +1103,16 @@ export const AdminPortalPage: React.FC = () => {
                             </button>
                           )}
                           <button
-                            onClick={() => {
-                              if (confirm('Are you sure you want to delete this payment record permanently?')) {
-                                deletePayment(p.id);
-                              }
-                            }}
+                            onClick={() =>
+                              setPendingDelete({
+                                title: 'Delete Payment Receipt',
+                                message: `Permanently delete payment receipt ${p.transactionId} for ${p.studentName}?`,
+                                onConfirm: async () => {
+                                  await deletePayment(p.id);
+                                  showToast('Payment record deleted.', 'success');
+                                },
+                              })
+                            }
                             className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                             title="Delete receipt"
                           >
@@ -946,7 +1146,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-wallet-transactions', filteredWalletTransactions)}
+                  onClick={() => handleExport('shaheen-wallet-transactions', filteredWalletTransactions)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1086,11 +1286,16 @@ export const AdminPortalPage: React.FC = () => {
                             </button>
                           )}
                           <button
-                            onClick={() => {
-                              if (confirm('Delete this transaction permanently?')) {
-                                deleteWalletTransaction(tx.id);
-                              }
-                            }}
+                            onClick={() =>
+                              setPendingDelete({
+                                title: 'Delete Wallet Transaction',
+                                message: `Permanently delete transaction ${tx.id} for ${tx.userName}?`,
+                                onConfirm: async () => {
+                                  await deleteWalletTransaction(tx.id);
+                                  showToast('Wallet transaction removed.', 'success');
+                                },
+                              })
+                            }
                             className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                             title="Delete transaction"
                           >
@@ -1121,7 +1326,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-students', filteredStudents)}
+                  onClick={() => handleExport('shaheen-students', filteredStudents)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1196,11 +1401,16 @@ export const AdminPortalPage: React.FC = () => {
                       </td>
                       <td className="p-3">
                         <button
-                          onClick={() => {
-                            if (confirm(`Delete student record for ${s.name}?`)) {
-                              deleteStudent(s.id);
-                            }
-                          }}
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Delete Student Record',
+                              message: `Permanently remove student record for ${s.name}?`,
+                              onConfirm: async () => {
+                                await deleteStudent(s.id);
+                                showToast('Student record deleted.', 'success');
+                              },
+                            })
+                          }
                           className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                           title="Delete student"
                         >
@@ -1233,7 +1443,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-teacher-applications', filteredApplications)}
+                  onClick={() => handleExport('shaheen-teacher-applications', filteredApplications)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1288,9 +1498,9 @@ export const AdminPortalPage: React.FC = () => {
                       <td className="p-3 font-bold text-white">{app.fullName || app.applicantName}</td>
                       <td className="p-3 font-mono text-emerald-400">
                         <a
-                          href={`https://wa.me/92${app.phone.replace(/^0/, '')}`}
+                          href={buildWhatsAppUrl(app.phone)}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="hover:underline"
                         >
                           {app.phone}
@@ -1316,11 +1526,16 @@ export const AdminPortalPage: React.FC = () => {
                       </td>
                       <td className="p-3">
                         <button
-                          onClick={() => {
-                            if (confirm(`Delete application for ${app.fullName || app.applicantName}?`)) {
-                              deleteApplication(app.id);
-                            }
-                          }}
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Delete Teacher Application',
+                              message: `Delete recruitment application for ${app.fullName || app.applicantName}?`,
+                              onConfirm: async () => {
+                                await deleteApplication(app.id);
+                                showToast('Application deleted.', 'success');
+                              },
+                            })
+                          }
                           className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                           title="Delete application"
                         >
@@ -1351,7 +1566,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-contact-inquiries', filteredMessages)}
+                  onClick={() => handleExport('shaheen-contact-inquiries', filteredMessages)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1382,9 +1597,9 @@ export const AdminPortalPage: React.FC = () => {
                       <td className="p-3 font-mono text-emerald-400">
                         {msg.phone && (
                           <a
-                            href={`https://wa.me/92${msg.phone.replace(/^0/, '')}`}
+                            href={buildWhatsAppUrl(msg.phone)}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="hover:underline block"
                           >
                             {msg.phone}
@@ -1417,11 +1632,16 @@ export const AdminPortalPage: React.FC = () => {
                             </button>
                           )}
                           <button
-                            onClick={() => {
-                              if (confirm('Delete this message?')) {
-                                deleteContactMessage(msg.id);
-                              }
-                            }}
+                            onClick={() =>
+                              setPendingDelete({
+                                title: 'Delete Inquiry Message',
+                                message: `Permanently delete inquiry from ${msg.name}?`,
+                                onConfirm: async () => {
+                                  await deleteContactMessage(msg.id);
+                                  showToast('Message deleted.', 'success');
+                                },
+                              })
+                            }
                             className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                             title="Delete message"
                           >
@@ -1455,7 +1675,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-donations', filteredDonations)}
+                  onClick={() => handleExport('shaheen-donations', filteredDonations)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1496,11 +1716,16 @@ export const AdminPortalPage: React.FC = () => {
                       </td>
                       <td className="p-3 whitespace-nowrap">
                         <button
-                          onClick={() => {
-                            if (confirm('Delete this donation record?')) {
-                              deleteDonation(d.id);
-                            }
-                          }}
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Delete Donation Record',
+                              message: `Permanently delete donation record from ${d.donorName}?`,
+                              onConfirm: async () => {
+                                await deleteDonation(d.id);
+                                showToast('Donation record deleted.', 'success');
+                              },
+                            })
+                          }
                           className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                           title="Delete donation"
                         >
@@ -1531,7 +1756,7 @@ export const AdminPortalPage: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => exportToCSV('shaheen-newsletter-subscribers', filteredSubscribers)}
+                  onClick={() => handleExport('shaheen-newsletter-subscribers', filteredSubscribers)}
                   className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1558,11 +1783,16 @@ export const AdminPortalPage: React.FC = () => {
                       <td className="p-3 text-red-300">{sub.date}</td>
                       <td className="p-3">
                         <button
-                          onClick={() => {
-                            if (confirm(`Remove ${sub.email} from subscribers?`)) {
-                              deleteSubscriber(sub.id);
-                            }
-                          }}
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Remove Subscriber',
+                              message: `Remove ${sub.email} from newsletter subscribers?`,
+                              onConfirm: async () => {
+                                await deleteSubscriber(sub.id);
+                                showToast('Subscriber removed.', 'success');
+                              },
+                            })
+                          }
                           className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
                           title="Delete subscriber"
                         >
@@ -1731,7 +1961,648 @@ export const AdminPortalPage: React.FC = () => {
             </button>
           </form>
         )}
+
+        {/* ------------------------------------------------------------------- */}
+        {/* TAB 10: COURSES MANAGER */}
+        {/* ------------------------------------------------------------------- */}
+        {activeTab === 'courses' && (
+          <div className="bg-red-900/60 border border-amber-500/30 rounded-3xl p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-800 pb-4">
+              <div>
+                <h2 className="text-xl font-serif font-bold text-amber-200 flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-amber-400" />
+                  <span>Courses Catalog Manager ({courses.length})</span>
+                </h2>
+                <p className="text-xs text-red-200">Add, edit monthly tuition rates, or delete academy Quran courses</p>
+              </div>
+              <button
+                onClick={() => handleExport('shaheen-courses', courses)}
+                className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newCourseTitle.trim()) return;
+                await addCourse({
+                  id: `c-${Date.now().toString().slice(-5)}`,
+                  title: newCourseTitle.trim(),
+                  category: newCourseCategory,
+                  description: newCourseDesc.trim() || '1-on-1 live online Quran classes with certified instructors.',
+                  duration: newCourseDuration.trim() || '6 Months',
+                  level: 'All Levels',
+                  targetAudience: 'Everyone',
+                  feePKR: Number(newCourseFeePKR),
+                  feeUSD: Number(newCourseFeeUSD),
+                  image: '/images/quran-study-hero.jpg',
+                  features: ['1-on-1 Live Classes', '3-Day Free Trial', 'Monthly Progress Report'],
+                  syllabus: ['Fundamentals & Pronunciation', 'Applied Recitation Practice'],
+                });
+                setNewCourseTitle('');
+                setNewCourseDesc('');
+                showToast('New course added to catalog.', 'success');
+              }}
+              className="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-red-950/80 p-4 rounded-2xl border border-red-800 text-xs"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Course Title *"
+                value={newCourseTitle}
+                onChange={(e) => setNewCourseTitle(e.target.value)}
+                className="sm:col-span-2 bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <select
+                value={newCourseCategory}
+                onChange={(e) => setNewCourseCategory(e.target.value as any)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              >
+                <option value="qaida">Qaida</option>
+                <option value="tajweed">Tajweed</option>
+                <option value="hifz">Hifz</option>
+                <option value="translation">Translation</option>
+                <option value="ladies">Ladies</option>
+                <option value="kids">Kids</option>
+                <option value="arabic">Arabic</option>
+              </select>
+              <input
+                type="number"
+                placeholder="Fee PKR"
+                value={newCourseFeePKR}
+                onChange={(e) => setNewCourseFeePKR(Number(e.target.value))}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="number"
+                placeholder="Fee USD"
+                value={newCourseFeeUSD}
+                onChange={(e) => setNewCourseFeeUSD(Number(e.target.value))}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <button
+                type="submit"
+                className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Course</span>
+              </button>
+            </form>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-red-950 text-amber-300 uppercase border-b border-red-800">
+                  <tr>
+                    <th className="p-3">Course Title</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Duration</th>
+                    <th className="p-3">Monthly Fee (PKR)</th>
+                    <th className="p-3">Monthly Fee (USD)</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-red-800/80">
+                  {courses.map((course) => (
+                    <tr key={course.id} className="hover:bg-red-900/80">
+                      <td className="p-3 font-bold text-white">{course.title}</td>
+                      <td className="p-3 capitalize text-amber-300">{course.category}</td>
+                      <td className="p-3 text-red-200">{course.duration}</td>
+                      <td className="p-3 font-mono text-emerald-400">
+                        <input
+                          type="number"
+                          defaultValue={course.feePKR}
+                          onBlur={async (e) => {
+                            const val = Number(e.target.value);
+                            if (val > 0 && val !== course.feePKR) {
+                              await updateCourse(course.id, { feePKR: val });
+                              showToast(`Updated PKR fee for ${course.title}.`, 'success');
+                            }
+                          }}
+                          className="w-24 bg-red-950 border border-red-700 text-emerald-300 rounded px-2 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-3 font-mono text-amber-200">${course.feeUSD}</td>
+                      <td className="p-3">
+                        <button
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Delete Course',
+                              message: `Permanently delete "${course.title}" from the course catalog?`,
+                              onConfirm: async () => {
+                                await deleteCourse(course.id);
+                                showToast('Course deleted.', 'success');
+                              },
+                            })
+                          }
+                          className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
+                          title="Delete course"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------------- */}
+        {/* TAB 11: BRANCHES MANAGER */}
+        {/* ------------------------------------------------------------------- */}
+        {activeTab === 'branches' && (
+          <div className="bg-red-900/60 border border-amber-500/30 rounded-3xl p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-800 pb-4">
+              <div>
+                <h2 className="text-xl font-serif font-bold text-amber-200 flex items-center gap-2">
+                  <MapPin className="w-5 h-5 text-amber-400" />
+                  <span>Global Academy Branches ({branches.length})</span>
+                </h2>
+                <p className="text-xs text-red-200">Manage Rawalpindi HQ and international regional offices</p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newBranchName.trim() || !newBranchCity.trim()) return;
+                await addBranch({
+                  id: `br-${Date.now().toString().slice(-5)}`,
+                  name: newBranchName.trim(),
+                  city: newBranchCity.trim(),
+                  country: newBranchCountry.trim() || 'Pakistan',
+                  address: newBranchAddress.trim() || `${newBranchCity.trim()}, ${newBranchCountry.trim()}`,
+                  phone: newBranchPhone.trim() || siteSettings.whatsappNumber,
+                  email: 'info@shaheenalzaitoon.com',
+                  manager: newBranchManager.trim() || siteSettings.ownerName,
+                  isHeadquarters: false,
+                  activeStudents: 0,
+                });
+                setNewBranchName('');
+                setNewBranchCity('');
+                setNewBranchAddress('');
+                showToast('New academy branch added.', 'success');
+              }}
+              className="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-red-950/80 p-4 rounded-2xl border border-red-800 text-xs"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Branch Name *"
+                value={newBranchName}
+                onChange={(e) => setNewBranchName(e.target.value)}
+                className="sm:col-span-2 bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                required
+                placeholder="City *"
+                value={newBranchCity}
+                onChange={(e) => setNewBranchCity(e.target.value)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Country"
+                value={newBranchCountry}
+                onChange={(e) => setNewBranchCountry(e.target.value)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Coordinator / Manager"
+                value={newBranchManager}
+                onChange={(e) => setNewBranchManager(e.target.value)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <button
+                type="submit"
+                className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Branch</span>
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {branches.map((branch) => (
+                <div
+                  key={branch.id}
+                  className="bg-red-950/80 border border-red-800 rounded-2xl p-4 flex items-start justify-between gap-4 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="font-bold text-amber-200 text-sm flex items-center gap-2">
+                      <span>{branch.name}</span>
+                      {branch.isHeadquarters && (
+                        <span className="bg-amber-500 text-red-950 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
+                          HQ
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-red-200">{branch.address}</div>
+                    <div className="text-emerald-300 font-mono">
+                      Manager: {branch.manager} • {branch.phone}
+                    </div>
+                  </div>
+                  {!branch.isHeadquarters && (
+                    <button
+                      onClick={() =>
+                        setPendingDelete({
+                          title: 'Delete Branch',
+                          message: `Delete branch "${branch.name}" (${branch.city})?`,
+                          onConfirm: async () => {
+                            await deleteBranch(branch.id);
+                            showToast('Branch removed.', 'success');
+                          },
+                        })
+                      }
+                      className="bg-red-800 hover:bg-red-700 text-red-200 p-1.5 rounded"
+                      title="Delete branch"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------------- */}
+        {/* TAB 12: ADS MANAGER */}
+        {/* ------------------------------------------------------------------- */}
+        {activeTab === 'ads' && (
+          <div className="bg-red-900/60 border border-amber-500/30 rounded-3xl p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-800 pb-4">
+              <div>
+                <h2 className="text-xl font-serif font-bold text-amber-200 flex items-center gap-2">
+                  <Megaphone className="w-5 h-5 text-amber-400" />
+                  <span>Advertising Campaigns ({adCampaigns.length})</span>
+                </h2>
+                <p className="text-xs text-red-200">Pause, activate, or remove website and social ad campaigns</p>
+              </div>
+              <button
+                onClick={() => setActivePage('ad-manager')}
+                className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow"
+              >
+                <span>Open Full AI Ad Studio</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-red-950 text-amber-300 uppercase border-b border-red-800">
+                  <tr>
+                    <th className="p-3">Campaign</th>
+                    <th className="p-3">Brand</th>
+                    <th className="p-3">Placement</th>
+                    <th className="p-3">Impressions / Clicks</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-red-800/80">
+                  {adCampaigns.map((ad) => (
+                    <tr key={ad.id} className="hover:bg-red-900/80">
+                      <td className="p-3 font-bold text-white">{ad.title}</td>
+                      <td className="p-3 text-amber-200">{ad.targetBrand}</td>
+                      <td className="p-3 text-red-200">{ad.placement}</td>
+                      <td className="p-3 font-mono text-emerald-300">
+                        {ad.impressions.toLocaleString()} / {ad.clicks}
+                      </td>
+                      <td className="p-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            ad.status === 'Active'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {ad.status}
+                        </span>
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => {
+                              toggleAdStatus(ad.id);
+                              showToast(`Updated status for "${ad.title}".`, 'info');
+                            }}
+                            className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold px-2.5 py-1 rounded text-[11px]"
+                          >
+                            {ad.status === 'Active' ? 'Pause' : 'Activate'}
+                          </button>
+                          <button
+                            onClick={() =>
+                              setPendingDelete({
+                                title: 'Delete Ad Campaign',
+                                message: `Permanently delete ad campaign "${ad.title}"?`,
+                                onConfirm: async () => {
+                                  await deleteAdCampaign(ad.id);
+                                  showToast('Campaign deleted.', 'success');
+                                },
+                              })
+                            }
+                            className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
+                            title="Delete campaign"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------------- */}
+        {/* TAB 13: ZT TRADERS PRODUCTS MANAGER */}
+        {/* ------------------------------------------------------------------- */}
+        {activeTab === 'zt' && (
+          <div className="bg-red-900/60 border border-amber-500/30 rounded-3xl p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-800 pb-4">
+              <div>
+                <h2 className="text-xl font-serif font-bold text-amber-200 flex items-center gap-2">
+                  <ShoppingBag className="w-5 h-5 text-amber-400" />
+                  <span>Zaitoon Traders Catalog ({ztProducts.length})</span>
+                </h2>
+                <p className="text-xs text-red-200">Add or remove Islamic store items directly from the admin panel</p>
+              </div>
+              <button
+                onClick={() => handleExport('shaheen-zt-products', ztProducts)}
+                className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newZTName.trim()) return;
+                await addZTProduct({
+                  id: `zt-${Date.now().toString().slice(-5)}`,
+                  name: newZTName.trim(),
+                  category: newZTCategory,
+                  pricePKR: Number(newZTPrice),
+                  originalPricePKR: Math.round(Number(newZTPrice) * 1.15),
+                  image: '/images/zaitoon-organic-goods.jpg',
+                  description: newZTDesc.trim() || 'Pure verified Sunnah & Islamic store product.',
+                  inStock: true,
+                  isFeatured: false,
+                  rating: 5.0,
+                });
+                setNewZTName('');
+                setNewZTDesc('');
+                showToast('New ZT Traders product added.', 'success');
+              }}
+              className="grid grid-cols-1 sm:grid-cols-5 gap-3 bg-red-950/80 p-4 rounded-2xl border border-red-800 text-xs"
+            >
+              <input
+                type="text"
+                required
+                placeholder="Product Name *"
+                value={newZTName}
+                onChange={(e) => setNewZTName(e.target.value)}
+                className="sm:col-span-2 bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <select
+                value={newZTCategory}
+                onChange={(e) => setNewZTCategory(e.target.value as any)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              >
+                <option value="Dates & Honey">Dates & Honey</option>
+                <option value="Ittar & Fragrances">Ittar & Fragrances</option>
+                <option value="Quran Pens & Rehal">Quran Pens & Rehal</option>
+                <option value="Islamic Books">Islamic Books</option>
+                <option value="Modest Wear">Modest Wear</option>
+              </select>
+              <input
+                type="number"
+                placeholder="Price PKR"
+                value={newZTPrice}
+                onChange={(e) => setNewZTPrice(Number(e.target.value))}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <button
+                type="submit"
+                className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Product</span>
+              </button>
+            </form>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-red-950 text-amber-300 uppercase border-b border-red-800">
+                  <tr>
+                    <th className="p-3">Product Name</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Price (PKR)</th>
+                    <th className="p-3">Rating</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-red-800/80">
+                  {ztProducts.map((prod) => (
+                    <tr key={prod.id} className="hover:bg-red-900/80">
+                      <td className="p-3 font-bold text-white">{prod.name}</td>
+                      <td className="p-3 text-amber-300">{prod.category}</td>
+                      <td className="p-3 font-mono text-emerald-400">Rs. {prod.pricePKR.toLocaleString()}</td>
+                      <td className="p-3 text-amber-200">{prod.rating} ★</td>
+                      <td className="p-3">
+                        <button
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Delete ZT Product',
+                              message: `Permanently delete "${prod.name}" from ZT Marketplace?`,
+                              onConfirm: async () => {
+                                await deleteZTProduct(prod.id);
+                                showToast('Product deleted.', 'success');
+                              },
+                            })
+                          }
+                          className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
+                          title="Delete product"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ------------------------------------------------------------------- */}
+        {/* TAB 14: MARRIAGE BUREAU PROFILES MANAGER */}
+        {/* ------------------------------------------------------------------- */}
+        {activeTab === 'matrimonial' && (
+          <div className="bg-red-900/60 border border-amber-500/30 rounded-3xl p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-red-800 pb-4">
+              <div>
+                <h2 className="text-xl font-serif font-bold text-amber-200 flex items-center gap-2">
+                  <Heart className="w-5 h-5 text-rose-400" />
+                  <span>Shaheen Nikah Bureau Profiles ({matrimonialProfiles.length})</span>
+                </h2>
+                <p className="text-xs text-red-200">Manage verified Muslim matrimonial listings</p>
+              </div>
+              <button
+                onClick={() => handleExport('shaheen-matrimonial-profiles', matrimonialProfiles)}
+                className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newMatProfession.trim()) return;
+                await addMatrimonialProfile({
+                  id: `mat-${Date.now().toString().slice(-5)}`,
+                  code: `SZA-M-${Math.floor(1000 + Math.random() * 9000)}`,
+                  gender: newMatGender,
+                  age: Number(newMatAge),
+                  maritalStatus: 'Single / Unmarried',
+                  profession: newMatProfession.trim(),
+                  city: newMatCity.trim() || 'Rawalpindi',
+                  country: 'Pakistan',
+                  qualification: newMatQual.trim() || 'University Graduate',
+                  sectSilsila: 'Sunni / Hanafi',
+                  verified: true,
+                  description: newMatDesc.trim() || 'Practicing Muslim family proposal.',
+                  contactPerson: 'Shaheen Bureau Representative',
+                });
+                setNewMatProfession('');
+                setNewMatQual('');
+                setNewMatDesc('');
+                showToast('New matrimonial proposal added.', 'success');
+              }}
+              className="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-red-950/80 p-4 rounded-2xl border border-red-800 text-xs"
+            >
+              <select
+                value={newMatGender}
+                onChange={(e) => setNewMatGender(e.target.value as any)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              >
+                <option value="Male">Male / Groom</option>
+                <option value="Female">Female / Bride</option>
+              </select>
+              <input
+                type="number"
+                min={18}
+                max={75}
+                value={newMatAge}
+                onChange={(e) => setNewMatAge(Number(e.target.value))}
+                placeholder="Age"
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Profession *"
+                value={newMatProfession}
+                onChange={(e) => setNewMatProfession(e.target.value)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="City"
+                value={newMatCity}
+                onChange={(e) => setNewMatCity(e.target.value)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Qualification"
+                value={newMatQual}
+                onChange={(e) => setNewMatQual(e.target.value)}
+                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+              />
+              <button
+                type="submit"
+                className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Profile</span>
+              </button>
+            </form>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-red-950 text-amber-300 uppercase border-b border-red-800">
+                  <tr>
+                    <th className="p-3">Code</th>
+                    <th className="p-3">Gender & Age</th>
+                    <th className="p-3">Profession</th>
+                    <th className="p-3">City / Country</th>
+                    <th className="p-3">Qualification</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-red-800/80">
+                  {matrimonialProfiles.map((prof) => (
+                    <tr key={prof.id} className="hover:bg-red-900/80">
+                      <td className="p-3 font-mono text-amber-300">{prof.code}</td>
+                      <td className="p-3 text-white">{prof.gender} • {prof.age} yrs</td>
+                      <td className="p-3 text-emerald-300">{prof.profession}</td>
+                      <td className="p-3 text-red-200">{prof.city}, {prof.country}</td>
+                      <td className="p-3 text-stone-300">{prof.qualification}</td>
+                      <td className="p-3">
+                        <button
+                          onClick={() =>
+                            setPendingDelete({
+                              title: 'Delete Nikah Profile',
+                              message: `Permanently delete proposal profile ${prof.code}?`,
+                              onConfirm: async () => {
+                                await deleteMatrimonialProfile(prof.id);
+                                showToast('Profile removed.', 'success');
+                              },
+                            })
+                          }
+                          className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
+                          title="Delete profile"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
+
+      <ConfirmDialog
+        isOpen={!!pendingDelete}
+        title={pendingDelete?.title || 'Confirm Delete'}
+        message={pendingDelete?.message || ''}
+        onConfirm={async () => {
+          if (pendingDelete) {
+            await pendingDelete.onConfirm();
+          }
+          setPendingDelete(null);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 };

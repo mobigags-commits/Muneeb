@@ -1,33 +1,33 @@
 import React from 'react';
-import { Image as ImageIcon, Video, Sparkles, Award } from 'lucide-react';
-import { useAcademy } from '../context/AcademyContext';
+import { Image as ImageIcon } from 'lucide-react';
+import { SafeImage } from '../components/SafeImage';
 
 export const GalleryPage: React.FC = () => {
   const galleryItems = [
     {
       title: 'Monthly Khatam-e-Quran Dua Session in Memory of Zaitoon Bibi',
       category: 'Events',
-      image: 'https://images.unsplash.com/photo-1542816417-0983cbe33577?auto=format&fit=crop&w=800&q=80',
+      image: '/images/quran-study-hero.jpg',
     },
     {
       title: 'Hifz Completion Graduation Ceremony 2026',
       category: 'Graduation',
-      image: 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=800&q=80',
+      image: '/images/tajweed-calligraphy.jpg',
     },
     {
       title: 'International Student Tajweed Competition',
       category: 'Competitions',
-      image: 'https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=800&q=80',
+      image: '/images/islamic-library-study.jpg',
     },
     {
       title: 'Ladies Quran & Fiqh Seminar - Sister Qarias Session',
       category: 'Ladies Section',
-      image: 'https://images.unsplash.com/photo-1564121211835-e88c852648ab?auto=format&fit=crop&w=800&q=80',
+      image: '/images/islamic-community-banner.jpg',
     },
     {
       title: 'Kids Noorani Qaida Interactive Learning Class',
       category: 'Kids Classes',
-      image: 'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=800&q=80',
+      image: '/images/quran-teacher-studio.jpg',
     },
   ];
 
@@ -54,10 +54,10 @@ export const GalleryPage: React.FC = () => {
               className="bg-red-900/60 border border-amber-500/30 rounded-2xl overflow-hidden shadow-xl group hover:border-amber-400 transition-all"
             >
               <div className="relative h-56 overflow-hidden">
-                <img
+                <SafeImage
                   src={item.image}
+                  fallbackSrc="/images/quran-study-hero.jpg"
                   alt={item.title}
-                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
                 <span className="absolute top-3 left-3 bg-red-950/90 text-amber-300 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full border border-amber-500/40">
@@ -74,3 +74,4 @@ export const GalleryPage: React.FC = () => {
     </div>
   );
 };
+

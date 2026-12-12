@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
 import { TeacherApplication, Teacher } from '../types';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 export const TeachersPortalPage: React.FC = () => {
   const {
@@ -228,11 +229,9 @@ export const TeachersPortalPage: React.FC = () => {
 
   // WhatsApp Notification to Founder Muneeb Ur Rehman
   const handleNotifyFounderWhatsApp = () => {
-    const rawNumber = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    const cleanNumber = rawNumber.startsWith('92') ? rawNumber : `92${rawNumber.replace(/^0/, '')}`;
     const message = `السلام علیکم بانی اکیڈمی قاری منیب الرحمن!\n\nمیں نے شاہین الزیتون ٹیچرز پورٹل پر بطور قاری/استاد اپنی تفصیلی رجسٹریشن مکمل کر لی ہے:\n\n• درخواست حوالہ نمبر: ${submittedAppId}\n• نام: ${title} ${fullName}\n• سند/تعلیم: ${qualification}\n• حفظ/تجوید: ${hifzDetails}\n• رابطہ نمبر: ${phone}\n• شہر: ${city}, ${province}\n• ماہانہ تنخواہ: شروع میں Rs. ${expectedSalary.toLocaleString()} PKR (وقت کے ساتھ اضافہ)\n• تنخواہ وصولی کا ذریعہ: ${paymentMethod} (${accountNumber})\n• تدریسی شفٹ (8 گھنٹے روزانہ): ${teachingShift}\n\nبراہِ کرم آن لائن آڈیشن اور کلاس شیڈولنگ کے لیے رابطہ فرمائیں۔ جزاک اللہ خیراً!`;
 
-    window.open(`https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, message));
   };
 
   // Handle Search for Tracker
@@ -2244,9 +2243,12 @@ export const TeachersPortalPage: React.FC = () => {
 
                       <button
                         onClick={() => {
-                          const rawNumber = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-                          const cleanNumber = rawNumber.startsWith('92') ? rawNumber : `92${rawNumber.replace(/^0/, '')}`;
-                          window.open(`https://wa.me/${cleanNumber}?text=Assalamu%20Alaikum!%20My%20Teacher%20Application%20Ref%20is%20${trackResult.id}.%20Please%20schedule%20my%20audition.`, '_blank');
+                          openExternalUrl(
+                            buildWhatsAppUrl(
+                              siteSettings.whatsappNumber,
+                              `Assalamu Alaikum! My Teacher Application Ref is ${trackResult.id}. Please schedule my audition.`
+                            )
+                          );
                         }}
                         className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-md cursor-pointer"
                       >

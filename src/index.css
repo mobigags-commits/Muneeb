@@ -31,6 +31,79 @@
     color: #1c1917;
   }
 
+  [data-theme="light"] main,
+  [data-theme="light"] main > div {
+    background-color: #fcfbf7 !important;
+    color: #1c1917 !important;
+  }
+
+  [data-theme="light"] main [class*="bg-red-950"],
+  [data-theme="light"] main [class*="bg-slate-950"],
+  [data-theme="light"] main [class*="bg-slate-900"] {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    color: #1c1917 !important;
+    border-color: #e7e5e4 !important;
+  }
+
+  [data-theme="light"] main [class*="bg-red-900"],
+  [data-theme="light"] main [class*="bg-amber-950"],
+  [data-theme="light"] main [class*="from-red-900"],
+  [data-theme="light"] main [class*="from-red-950"],
+  [data-theme="light"] main [class*="from-slate-900"] {
+    background-color: #fef7ed !important;
+    background-image: none !important;
+    color: #1c1917 !important;
+    border-color: #f3d6b0 !important;
+  }
+
+  [data-theme="light"] main h1,
+  [data-theme="light"] main h2,
+  [data-theme="light"] main h3,
+  [data-theme="light"] main h4,
+  [data-theme="light"] main [class*="text-amber-100"],
+  [data-theme="light"] main [class*="text-amber-200"],
+  [data-theme="light"] main [class*="text-amber-300"] {
+    color: #7f1d1d !important;
+  }
+
+  [data-theme="light"] main .text-white:not([class*="bg-amber-500"]):not([class*="bg-emerald-"]):not([class*="bg-blue-"]):not([class*="bg-[#1877F2]"]):not([class*="bg-red-600"]):not([class*="bg-red-700"]):not([class*="bg-red-800"]):not([class*="bg-rose-"]):not([class*="bg-sky-"]):not([class*="bg-cyan-"]) {
+    color: #1c1917 !important;
+  }
+
+  [data-theme="light"] main [class*="text-red-100"],
+  [data-theme="light"] main [class*="text-red-200"],
+  [data-theme="light"] main [class*="text-red-300"],
+  [data-theme="light"] main [class*="text-stone-200"],
+  [data-theme="light"] main [class*="text-stone-300"] {
+    color: #44403c !important;
+  }
+
+  [data-theme="light"] main [class*="text-emerald-300"],
+  [data-theme="light"] main [class*="text-emerald-400"] {
+    color: #047857 !important;
+  }
+
+  [data-theme="light"] main input,
+  [data-theme="light"] main select,
+  [data-theme="light"] main textarea {
+    background-color: #ffffff !important;
+    color: #1c1917 !important;
+    border-color: #d6d3d1 !important;
+  }
+
+  [data-theme="light"] main button[class*="bg-amber-500"],
+  [data-theme="light"] main button[class*="bg-amber-400"] {
+    color: #450a0a !important;
+  }
+
+  [data-theme="light"] main a[class*="bg-emerald-"],
+  [data-theme="light"] main button[class*="bg-emerald-"],
+  [data-theme="light"] main a[class*="bg-[#1877F2]"],
+  [data-theme="light"] main button[class*="bg-[#1877F2]"] {
+    color: #ffffff !important;
+  }
+
   /* Clear, bold, readable headings */
   h1 {
     font-size: clamp(2rem, 4vw + 1rem, 3.25rem);

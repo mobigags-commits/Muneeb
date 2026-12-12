@@ -87,7 +87,8 @@ interface AcademyContextType {
 
   // Branches
   branches: Branch[];
-  addBranch: (branch: Branch) => void;
+  addBranch: (branch: Branch) => Promise<boolean>;
+  deleteBranch: (id: string) => Promise<boolean>;
 
   // Students & Admissions
   students: StudentRecord[];
@@ -173,6 +174,7 @@ interface AcademyContextType {
   // Admin Authentication & Session Management
   adminSession: AdminSession | null;
   adminLogin: (passwordOrPin: string, email?: string) => Promise<{ success: boolean; error?: string }>;
+  adminSetup: (passwordOrPin: string, email?: string) => Promise<{ success: boolean; error?: string }>;
   adminLogout: () => void;
 
   // Universal Database CRUD Record Management
@@ -232,12 +234,16 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [adminSession, setAdminSession] = useState<AdminSession | null>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = localStorage.getItem('sza_admin_session_v1');
+        try {
+          window.localStorage.removeItem('sza_admin_session_v1');
+        } catch {}
+        const saved = window.sessionStorage.getItem('sza_admin_session_v1');
         if (saved) {
           const parsed: AdminSession = JSON.parse(saved);
           if (new Date(parsed.expiresAt).getTime() > Date.now()) {
             return parsed;
           }
+          window.sessionStorage.removeItem('sza_admin_session_v1');
         }
       } catch {}
     }
@@ -249,6 +255,23 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setRole('admin');
     }
   }, [adminSession, role]);
+
+  useEffect(() => {
+    if (!adminSession?.token) return;
+    let cancelled = false;
+    api.adminVerifySession(adminSession.token).then((valid) => {
+      if (!cancelled && !valid) {
+        setAdminSession(null);
+        setRole('guest');
+        try {
+          window.sessionStorage.removeItem('sza_admin_session_v1');
+        } catch {}
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [adminSession?.token]);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -589,8 +612,31 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setTeachers((prev) => [teacher, ...prev]);
   };
 
-  const addBranch = (branch: Branch) => {
+  const addBranch = async (branch: Branch): Promise<boolean> => {
     setBranches((prev) => [branch, ...prev]);
+    setCloudSyncStatus('syncing');
+    const saved = await api.saveCloudBranch(branch);
+    if (saved) {
+      setBranches((prev) => prev.map((b) => (b.id === branch.id ? saved : b)));
+      setCloudSyncStatus('synced');
+      setLastCloudSync(new Date().toLocaleTimeString());
+      return true;
+    }
+    setCloudSyncStatus('offline');
+    return false;
+  };
+
+  const deleteBranch = async (id: string): Promise<boolean> => {
+    setBranches((prev) => prev.filter((b) => b.id !== id));
+    setCloudSyncStatus('syncing');
+    const ok = await api.deleteCloudBranch(id);
+    if (ok) {
+      setCloudSyncStatus('synced');
+      setLastCloudSync(new Date().toLocaleTimeString());
+      return true;
+    }
+    setCloudSyncStatus('offline');
+    return false;
   };
 
   const addStudent = async (student: StudentRecord): Promise<boolean> => {
@@ -955,18 +1001,35 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setAdminSession(res.session);
       setRole('admin');
       try {
-        localStorage.setItem('sza_admin_session_v1', JSON.stringify(res.session));
+        window.sessionStorage.setItem('sza_admin_session_v1', JSON.stringify(res.session));
       } catch (e) {}
       return { success: true };
     }
     return { success: false, error: res.error || 'Authentication failed' };
   };
 
+  const adminSetup = async (
+    passwordOrPin: string,
+    email?: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const res = await api.adminSetup(passwordOrPin, email);
+    if (res.success && res.session) {
+      setAdminSession(res.session);
+      setRole('admin');
+      try {
+        window.sessionStorage.setItem('sza_admin_session_v1', JSON.stringify(res.session));
+      } catch (e) {}
+      return { success: true };
+    }
+    return { success: false, error: res.error || 'Admin setup failed' };
+  };
+
   const adminLogout = () => {
     setAdminSession(null);
     setRole('guest');
     try {
-      localStorage.removeItem('sza_admin_session_v1');
+      window.sessionStorage.removeItem('sza_admin_session_v1');
+      window.localStorage.removeItem('sza_admin_session_v1');
     } catch (e) {}
   };
 
@@ -1102,6 +1165,7 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         shifts,
         branches,
         addBranch,
+        deleteBranch,
         students,
         addStudent,
         updateStudent,
@@ -1168,6 +1232,7 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setWalletTabInitial,
         adminSession,
         adminLogin,
+        adminSetup,
         adminLogout,
       }}
     >

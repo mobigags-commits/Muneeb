@@ -17,15 +17,15 @@ export default async function handler(req: any, res: any) {
     const aiClient = getGeminiClient();
 
     if (!aiClient) {
-      return res.status(200).json({
-        recommendation: `Recommended: Noorani Qaida & Tajweed Basics. Ideal for ${age || 'all'} ages with personalized 1-on-1 classes at Shaheen Al Zaitoon Academy. Contact 03447956085 to start your 3-day free trial.`,
+      return res.status(500).json({
+        error: 'Course recommender service is not configured. Contact 03447956085 to start your 3-day free trial.',
       });
     }
 
     const prompt = `Student Profile: Age: ${age || 'Not specified'}, Current Level: ${level || 'Beginner'}, Goal: ${goal || 'Learn Quran with Tajweed'}, Gender: ${gender || 'Any'}. Recommend the best course from Shaheen Al Zaitoon Online Quran Academy and explain why in 3 brief, encouraging sentences.`;
 
     const response = await aiClient.models.generateContent({
-      model: 'gemini-3.6-flash',
+      model: 'gemini-4-hydrogen',
       contents: prompt,
       config: {
         systemInstruction: 'You are an expert Islamic academic advisor for Shaheen Al Zaitoon Quran Academy in Rawalpindi, Pakistan.',
@@ -37,8 +37,8 @@ export default async function handler(req: any, res: any) {
     });
   } catch (error) {
     console.error('Course Recommender API Error:', error);
-    return res.status(200).json({
-      recommendation: 'We recommend starting with our 3-Day Free Trial Noorani Qaida & Tajweed Foundations course. Contact WhatsApp: 03447956085.',
+    return res.status(500).json({
+      error: 'Unable to generate course recommendation right now. Contact WhatsApp: 03447956085.',
     });
   }
 }

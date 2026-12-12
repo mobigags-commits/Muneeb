@@ -37,6 +37,8 @@ import {
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
 import { AdCampaign, SocialAccount } from '../types';
+import { SafeImage } from '../components/SafeImage';
+import { ConfirmDialog, ToastBanner, ToastMessage } from '../components/ToastConfirm';
 
 export const AdManagerPage: React.FC = () => {
   const {
@@ -66,7 +68,7 @@ export const AdManagerPage: React.FC = () => {
   const [campaignType, setCampaignType] = useState<'Free Social Post' | 'Paid Promotion' | 'Featured Listing'>('Paid Promotion');
   const [budgetPKR, setBudgetPKR] = useState<number>(2500);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(['Facebook Page', 'Facebook Group', 'Instagram Feed', 'WhatsApp Broadcast', 'Website']);
-  const [imageUrl, setImageUrl] = useState('https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80');
+  const [imageUrl, setImageUrl] = useState('/images/quran-study-hero.jpg');
   const [linkUrl, setLinkUrl] = useState('admissions');
 
   // Generated Content State
@@ -100,6 +102,8 @@ export const AdManagerPage: React.FC = () => {
   const [newSocialName, setNewSocialName] = useState('');
   const [newSocialHandle, setNewSocialHandle] = useState('');
   const [newSocialMembers, setNewSocialMembers] = useState('15000');
+  const [pendingDeleteAd, setPendingDeleteAd] = useState<AdCampaign | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   // Calculate High Level Metrics
   const totalCampaigns = adCampaigns.length;
@@ -133,18 +137,25 @@ export const AdManagerPage: React.FC = () => {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.error) {
+        setToast({
+          text: typeof data?.error === 'string' ? data.error : 'AI ad copy service is unavailable right now.',
+          type: 'error',
+        });
+        setTimeout(() => setToast(null), 5000);
+        return;
+      }
       if (data.headline) setHeadline(data.headline);
       if (data.description) setDescription(data.description);
       if (data.ctaText) setCtaText(data.ctaText);
       if (data.targetAudience) setTargetAudience(data.targetAudience);
       if (data.aiOptimizations) setAiOptimizations(data.aiOptimizations);
-    } catch (err) {
-      console.error('Failed to generate ad:', err);
-      // Fallback content if offline
-      setHeadline(`🔥 Exclusive Offer: Join ${adTitle || targetBrand} Today!`);
-      setDescription(`Transform your reach with Shaheen Al Zaitoon Ad Engine. Direct WhatsApp support, 100% verified leads across Pakistan, UK, UAE & North America.`);
-      setCtaText('Get Started Now');
+      setToast({ text: 'AI ad copy generated cleanly!', type: 'success' });
+      setTimeout(() => setToast(null), 3500);
+    } catch {
+      setToast({ text: 'Could not reach AI ad copy service.', type: 'error' });
+      setTimeout(() => setToast(null), 5000);
     } finally {
       setIsGenerating(false);
     }
@@ -162,7 +173,7 @@ export const AdManagerPage: React.FC = () => {
       title: adTitle,
       targetBrand,
       placement,
-      imageUrl: imageUrl || 'https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80',
+      imageUrl: imageUrl || '/images/quran-study-hero.jpg',
       linkUrl: linkUrl || 'admissions',
       impressions: Math.floor(Math.random() * 500) + 100,
       clicks: Math.floor(Math.random() * 30) + 5,
@@ -219,7 +230,7 @@ export const AdManagerPage: React.FC = () => {
       followersOrMembers: parseInt(newSocialMembers) || 5000,
       isConnected: true,
       autoPostEnabled: true,
-      avatarUrl: 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?auto=format&fit=crop&w=200&q=80',
+      avatarUrl: '/images/islamic-community-banner.jpg',
       category: 'User Connected Social Hub',
     };
     addSocialAccount(newAccount);
@@ -447,8 +458,9 @@ export const AdManagerPage: React.FC = () => {
                     <div>
                       {/* Image header with badges */}
                       <div className="relative h-44 overflow-hidden bg-slate-950">
-                        <img
+                        <SafeImage
                           src={ad.imageUrl}
+                          fallbackSrc="/images/quran-study-hero.jpg"
                           alt={ad.title}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
@@ -587,11 +599,7 @@ export const AdManagerPage: React.FC = () => {
                         </button>
 
                         <button
-                          onClick={() => {
-                            if (confirm(`Are you sure you want to delete campaign "${ad.title}"?`)) {
-                              deleteAdCampaign(ad.id);
-                            }
-                          }}
+                          onClick={() => setPendingDeleteAd(ad)}
                           className="p-2 text-slate-500 hover:text-red-400 transition-colors"
                           title="Delete Campaign"
                         >
@@ -614,7 +622,7 @@ export const AdManagerPage: React.FC = () => {
               <div>
                 <div className="inline-flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider mb-2">
                   <Sparkles className="w-4 h-4 animate-spin" />
-                  <span>Gemini 3.6 Flash Ad Studio</span>
+                  <span>Academy AI Ad Studio</span>
                 </div>
                 <h2 className="text-2xl font-serif font-bold text-white">
                   Create AI Ad Campaign
@@ -825,17 +833,17 @@ export const AdManagerPage: React.FC = () => {
                     Ad Image Banner URL
                   </label>
                   <input
-                    type="url"
+                    type="text"
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://images.unsplash.com/photo-..."
+                    placeholder="/images/quran-study-hero.jpg"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-amber-500"
                   />
                   <div className="flex items-center gap-2 mt-2 text-[11px] text-slate-400 overflow-x-auto">
                     <span>Quick presets:</span>
                     <button
                       type="button"
-                      onClick={() => setImageUrl('https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80')}
+                      onClick={() => setImageUrl('/images/quran-study-hero.jpg')}
                       className="hover:text-amber-300 underline"
                     >
                       Quran Study
@@ -843,7 +851,7 @@ export const AdManagerPage: React.FC = () => {
                     <span>•</span>
                     <button
                       type="button"
-                      onClick={() => setImageUrl('https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=1200&q=80')}
+                      onClick={() => setImageUrl('/images/zaitoon-organic-goods.jpg')}
                       className="hover:text-amber-300 underline"
                     >
                       Sidr Honey & Dates
@@ -851,10 +859,10 @@ export const AdManagerPage: React.FC = () => {
                     <span>•</span>
                     <button
                       type="button"
-                      onClick={() => setImageUrl('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80')}
+                      onClick={() => setImageUrl('/images/islamic-community-banner.jpg')}
                       className="hover:text-amber-300 underline"
                     >
-                      Islamic Nikah
+                      Islamic Nikah & Community
                     </button>
                   </div>
                 </div>
@@ -937,8 +945,8 @@ export const AdManagerPage: React.FC = () => {
                 {/* Facebook Post Preview Card */}
                 <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden text-slate-200">
                   <div className="p-4 flex items-center gap-3 border-b border-slate-800/60">
-                    <img
-                      src="https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=100&q=80"
+                    <SafeImage
+                      src="/images/quran-study-hero.jpg"
                       className="w-10 h-10 rounded-full object-cover border border-amber-500/30"
                       alt="Logo"
                     />
@@ -964,7 +972,7 @@ export const AdManagerPage: React.FC = () => {
 
                   {/* Ad Image */}
                   <div className="h-48 overflow-hidden bg-slate-900 relative">
-                    <img src={imageUrl} alt="Preview" className="w-full h-full object-cover" />
+                    <SafeImage src={imageUrl} fallbackSrc="/images/quran-study-hero.jpg" alt="Preview" className="w-full h-full object-cover" />
                     <div className="absolute top-2 right-2 bg-slate-950/80 text-[10px] font-bold text-amber-300 px-2 py-0.5 rounded">
                       ADVERTISEMENT
                     </div>
@@ -1078,8 +1086,9 @@ export const AdManagerPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-3 pt-2">
-                      <img
-                        src={acc.avatarUrl || 'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?auto=format&fit=crop&w=150&q=80'}
+                      <SafeImage
+                        src={acc.avatarUrl || '/images/islamic-community-banner.jpg'}
+                        fallbackSrc="/images/islamic-community-banner.jpg"
                         className="w-12 h-12 rounded-2xl object-cover border border-slate-800"
                         alt={acc.name}
                       />
@@ -1393,7 +1402,7 @@ export const AdManagerPage: React.FC = () => {
 
             <div className="space-y-4 text-xs">
               <div className="h-44 rounded-2xl overflow-hidden bg-slate-950">
-                <img src={selectedCampaign.imageUrl} className="w-full h-full object-cover" alt="Campaign" />
+                <SafeImage src={selectedCampaign.imageUrl} fallbackSrc="/images/quran-study-hero.jpg" className="w-full h-full object-cover" alt="Campaign" />
               </div>
 
               <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
@@ -1424,6 +1433,22 @@ export const AdManagerPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={!!pendingDeleteAd}
+        title="Delete Ad Campaign"
+        message={`Are you sure you want to permanently delete campaign "${pendingDeleteAd?.title || ''}"?`}
+        onConfirm={async () => {
+          if (pendingDeleteAd) {
+            await deleteAdCampaign(pendingDeleteAd.id);
+            setToast({ text: 'Ad campaign deleted.', type: 'success' });
+            setTimeout(() => setToast(null), 3500);
+          }
+          setPendingDeleteAd(null);
+        }}
+        onCancel={() => setPendingDeleteAd(null)}
+      />
+
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 };

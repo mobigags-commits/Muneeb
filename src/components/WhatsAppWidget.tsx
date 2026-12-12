@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
 import { MessageCircle, X, Send, BookOpen, ShoppingBag, Heart, DollarSign, CheckCircle2 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 export const WhatsAppWidget: React.FC = () => {
   const { siteSettings } = useAcademy();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedTopic, setSelectedTopic] = useState<'quran' | 'zt' | 'matrimonial' | 'affiliate'>('quran');
   const [customMsg, setCustomMsg] = useState('');
-
-  const cleanPhone = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
 
   const topics = [
     {
@@ -45,8 +44,8 @@ export const WhatsAppWidget: React.FC = () => {
     e.preventDefault();
     const topicObj = topics.find((t) => t.id === selectedTopic);
     const finalText = customMsg.trim() || topicObj?.defaultMsg || 'Assalamu Alaikum!';
-    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(finalText)}`;
-    window.open(url, '_blank');
+    const url = buildWhatsAppUrl(siteSettings.whatsappNumber, finalText);
+    openExternalUrl(url);
     setIsOpen(false);
   };
 

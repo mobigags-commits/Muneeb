@@ -40,11 +40,11 @@
     "heroHeadline": "Spreading the Light of Holy Quran Worldwide",
     "heroSubheadline": "Learn Nazra, Hifz, Tajweed & Islamic Studies with Certified Qaris from the comfort of your home.",
     "noticeBannerText": "Dedicated as Sadaqah Jariyah & Isal-e-Sawab in loving memory of Zaitoon Bibi.",
-    "facebookGroupUrl": "https://www.facebook.com/groups/REPLACE_WITH_MY_GROUP_LINK",
+    "facebookGroupUrl": "https://www.facebook.com/groups/shaheenalzaitoonquranacademy",
     "facebookGroupName": "Shaheen Al Zaitoon Official Facebook Community",
     "facebookGroupDescription": "Join our official community of 92,400+ online Quran students, parents, Qaris, and Islamic business members worldwide. Connect, share Quranic reflections, participate in daily Tajweed quizzes, and access exclusive learning materials.",
     "facebookGroupMembers": 92400,
-    "facebookGroupCoverImage": "https://images.unsplash.com/photo-1542816417-0983cbe82752?auto=format&fit=crop&w=1200&q=80"
+    "facebookGroupCoverImage": "/images/islamic-community-banner.jpg"
   },
   "courses": [
     {
@@ -59,7 +59,7 @@
       "targetAudience": "Children",
       "feePKR": 19600,
       "feeUSD": 70,
-      "image": "https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/quran-study-hero.jpg",
       "features": [
         "Alphabet Recognition",
         "Makharij Correct Pronunciation",
@@ -86,7 +86,7 @@
       "targetAudience": "Everyone",
       "feePKR": 22400,
       "feeUSD": 80,
-      "image": "https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/tajweed-calligraphy.jpg",
       "features": [
         "Full Quran Recitation",
         "Ghunnah, Ikhfa, Idgham Rules",
@@ -112,7 +112,7 @@
       "targetAudience": "Everyone",
       "feePKR": 26600,
       "feeUSD": 95,
-      "image": "https://images.unsplash.com/photo-1542816417-0983cbe33577?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/islamic-library-study.jpg",
       "features": [
         "Daily Sabaq (New Lesson)",
         "Sabaqi (Recent Lessons)",
@@ -138,7 +138,7 @@
       "targetAudience": "Adults",
       "feePKR": 23800,
       "feeUSD": 85,
-      "image": "https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/quran-study-hero.jpg",
       "features": [
         "Word-by-Word Translation",
         "Classical & Contemporary Tafseer",
@@ -164,7 +164,7 @@
       "targetAudience": "Ladies",
       "feePKR": 22400,
       "feeUSD": 80,
-      "image": "https://images.unsplash.com/photo-1564121211835-e88c852648ab?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/quran-teacher-studio.jpg",
       "features": [
         "100% Female Instructors",
         "Privacy & Flexible Schedules",
@@ -190,7 +190,7 @@
       "targetAudience": "Children",
       "feePKR": 18200,
       "feeUSD": 65,
-      "image": "https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/islamic-community-banner.jpg",
       "features": [
         "40 Masnoon Duas with Meaning",
         "Seerah Stories of Prophets",
@@ -216,7 +216,7 @@
       "targetAudience": "Adults",
       "feePKR": 23800,
       "feeUSD": 85,
-      "image": "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/tajweed-calligraphy.jpg",
       "features": [
         "Conversational Spoken Arabic",
         "Quranic Verb Root Words",
@@ -247,7 +247,7 @@
       "specialization": "Qira’at Hafs, Hifz-ul-Quran, Advanced Tajweed Mastery",
       "rating": 5,
       "reviewsCount": 142,
-      "image": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=600&q=80",
+      "image": "/images/quran-teacher-studio.jpg",
       "bio": "Founder of Shaheen Al Zaitoon Online Quran Academy in Rawalpindi. Dedicated his life to teaching Holy Quran globally in memory of his mother Zaitoon Bibi.",
       "availableDays": [
         "Monday",
@@ -282,7 +282,7 @@
       "specialization": "Ladies Quran Classes, Kids Tajweed, Masnoon Duas",
       "rating": 4.9,
       "reviewsCount": 118,
-      "image": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80",
+      "image": "/images/quran-study-hero.jpg",
       "bio": "Expert female instructor specializing in nurturing young minds and providing comfortable private online sessions for sisters worldwide.",
       "availableDays": [
         "Monday",
@@ -317,7 +317,7 @@
       "specialization": "Nazra Quran, Accent Correction, Hifz Revision",
       "rating": 4.9,
       "reviewsCount": 95,
-      "image": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=600&q=80",
+      "image": "/images/islamic-library-study.jpg",
       "bio": "Passionate Quran teacher known for his gentle demeanor and melodic recitation style that inspires students of all ages.",
       "availableDays": [
         "Monday",
@@ -351,7 +351,7 @@
       "specialization": "Quran Translation, Classical Tafseer, Arabic Grammar",
       "rating": 5,
       "reviewsCount": 88,
-      "image": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=600&q=80",
+      "image": "/images/tajweed-calligraphy.jpg",
       "bio": "Distinguished scholar who breaks down complex theological and grammatical concepts into easily digestible lessons for Western and Eastern students.",
       "availableDays": [
         "Tuesday",
@@ -383,7 +383,7 @@
       "specialization": "Noorani Qaida for Toddlers, Islamic Stories, Duas",
       "rating": 4.8,
       "reviewsCount": 76,
-      "image": "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=600&q=80",
+      "image": "/images/quran-teacher-studio.jpg",
       "bio": "Uses gamified and playful teaching techniques to make Noorani Qaida and Quran learning an enjoyable habit for kids.",
       "availableDays": [
         "Monday",
@@ -630,7 +630,7 @@
       "author": "Qari Muneeb Ur Rehman",
       "date": "2026-07-25",
       "category": "Tajweed Tips",
-      "image": "https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/tajweed-calligraphy.jpg",
       "readTime": "4 min read"
     },
     {
@@ -642,7 +642,7 @@
       "author": "Qaria Hafsa Fatima",
       "date": "2026-07-15",
       "category": "Parenting & Hifz",
-      "image": "https://images.unsplash.com/photo-1542816417-0983cbe33577?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/islamic-library-study.jpg",
       "readTime": "5 min read"
     }
   ],
@@ -673,7 +673,7 @@
       "category": "Dates & Honey",
       "pricePKR": 2800,
       "originalPricePKR": 3400,
-      "image": "https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/zaitoon-organic-goods.jpg",
       "description": "100% authentic Madinah Al-Munawwarah Ajwa dates packed fresh under ZT quality control.",
       "inStock": true,
       "isFeatured": true,
@@ -685,7 +685,7 @@
       "category": "Dates & Honey",
       "pricePKR": 4500,
       "originalPricePKR": 5200,
-      "image": "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/zaitoon-organic-goods.jpg",
       "description": "Raw unheated natural Sidr Honey harvested from wild Sidr forests in Karak, Khyber Pakhtunkhwa.",
       "inStock": true,
       "isFeatured": true,
@@ -697,7 +697,7 @@
       "category": "Quran Pens & Rehal",
       "pricePKR": 1950,
       "originalPricePKR": 2400,
-      "image": "https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/quran-study-hero.jpg",
       "description": "Solid Rosewood traditional folding Rihal holder with intricate Islamic floral carving.",
       "inStock": true,
       "isFeatured": false,
@@ -709,7 +709,7 @@
       "category": "Quran Pens & Rehal",
       "pricePKR": 6800,
       "originalPricePKR": 8500,
-      "image": "https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/islamic-library-study.jpg",
       "description": "Includes Tajweed color-coded Quran book, translation audio pen, Sahih Bukhari audio & Hajj guide.",
       "inStock": true,
       "isFeatured": true,
@@ -721,7 +721,7 @@
       "category": "Ittar & Fragrances",
       "pricePKR": 1850,
       "originalPricePKR": 2200,
-      "image": "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/zaitoon-organic-goods.jpg",
       "description": "Long-lasting concentrated pure fragrance oil crafted for Friday Jumuah & daily wear.",
       "inStock": true,
       "isFeatured": false,
@@ -733,7 +733,7 @@
       "category": "Islamic Books",
       "pricePKR": 1200,
       "originalPricePKR": 1500,
-      "image": "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80",
+      "image": "/images/islamic-library-study.jpg",
       "description": "Authentic compilation of essential daily Masnoon Duas, Morning/Evening Azkar, and basic Fiqh rules.",
       "inStock": true,
       "isFeatured": false,
@@ -793,7 +793,7 @@
       "title": "3-Day Free Trial Quran Classes - Global Intake",
       "targetBrand": "Quran Academy",
       "placement": "Header Banner",
-      "imageUrl": "https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=1200&q=80",
+      "imageUrl": "/images/quran-study-hero.jpg",
       "linkUrl": "admissions",
       "impressions": 14200,
       "clicks": 890,
@@ -843,7 +843,7 @@
       "title": "ZT Sidr Honey & Ajwa Dates Jumuah Discount (20% OFF)",
       "targetBrand": "ZT Traders",
       "placement": "In-feed Featured",
-      "imageUrl": "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=1200&q=80",
+      "imageUrl": "/images/zaitoon-organic-goods.jpg",
       "linkUrl": "zaitoon-traders",
       "impressions": 9800,
       "clicks": 640,
@@ -891,7 +891,7 @@
       "title": "Shaheen Nikah Bureau - Respectful Islamic Rishta Service",
       "targetBrand": "Marriage Bureau",
       "placement": "Sidebar Ad",
-      "imageUrl": "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80",
+      "imageUrl": "/images/islamic-community-banner.jpg",
       "linkUrl": "marriage-bureau",
       "impressions": 7400,
       "clicks": 410,
@@ -982,7 +982,7 @@
       "followersOrMembers": 48500,
       "isConnected": true,
       "autoPostEnabled": true,
-      "avatarUrl": "https://images.unsplash.com/photo-1585036156171-384164a8c675?auto=format&fit=crop&w=200&q=80",
+      "avatarUrl": "/images/quran-study-hero.jpg",
       "category": "Islamic Education & Academy"
     },
     {
@@ -993,7 +993,7 @@
       "followersOrMembers": 92400,
       "isConnected": true,
       "autoPostEnabled": true,
-      "avatarUrl": "https://images.unsplash.com/photo-1542816417-0983cbe82752?auto=format&fit=crop&w=200&q=80",
+      "avatarUrl": "/images/islamic-community-banner.jpg",
       "category": "Public Education Group"
     },
     {
@@ -1004,7 +1004,7 @@
       "followersOrMembers": 64100,
       "isConnected": true,
       "autoPostEnabled": false,
-      "avatarUrl": "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=200&q=80",
+      "avatarUrl": "/images/islamic-community-banner.jpg",
       "category": "Community Buy/Sell & Rishta"
     },
     {
@@ -1015,7 +1015,7 @@
       "followersOrMembers": 21800,
       "isConnected": true,
       "autoPostEnabled": true,
-      "avatarUrl": "https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=200&q=80",
+      "avatarUrl": "/images/tajweed-calligraphy.jpg",
       "category": "Instagram Business Profile"
     },
     {
@@ -1026,7 +1026,7 @@
       "followersOrMembers": 15300,
       "isConnected": true,
       "autoPostEnabled": true,
-      "avatarUrl": "https://images.unsplash.com/photo-1577563908411-5077b6dc7624?auto=format&fit=crop&w=200&q=80",
+      "avatarUrl": "/images/quran-teacher-studio.jpg",
       "category": "WhatsApp Official Channel"
     },
     {
@@ -1037,7 +1037,7 @@
       "followersOrMembers": 0,
       "isConnected": false,
       "autoPostEnabled": false,
-      "avatarUrl": "https://images.unsplash.com/photo-1572021335469-31706a17aaef?auto=format&fit=crop&w=200&q=80",
+      "avatarUrl": "/images/islamic-library-study.jpg",
       "category": "PPC Search & Display"
     }
   ],

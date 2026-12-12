@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Award, Star, CheckCircle, MessageSquare, Shield, Sparkles } from 'lucide-react';
+import { Award, Star, CheckCircle, Sparkles } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { SafeImage } from '../components/SafeImage';
 
 export const TeachersPage: React.FC = () => {
   const { teachers, setSelectedCourseForEnroll, courses, setActivePage } = useAcademy();
@@ -92,10 +93,10 @@ export const TeachersPage: React.FC = () => {
             >
               <div className="space-y-4">
                 <div className="flex items-center gap-4">
-                  <img
+                  <SafeImage
                     src={teacher.image}
+                    fallbackSrc="/images/quran-teacher-studio.jpg"
                     alt={teacher.name}
-                    referrerPolicy="no-referrer"
                     className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-md shrink-0"
                   />
                   <div>

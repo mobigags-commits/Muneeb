@@ -12,6 +12,7 @@ import {
   Branch,
   Course,
   DonationRecord,
+  PaymentReceipt,
   ReferralRecord,
   SiteSettings,
   SocialAccount,
@@ -441,8 +442,6 @@ async function startServer() {
     try {
       const allowed: Partial<SiteSettings> = {};
       if (typeof req.body.academyName === 'string') allowed.academyName = cleanString(req.body.academyName, 120);
-      if (typeof req.body.academyNameUrdu === 'string') allowed.academyNameUrdu = cleanString(req.body.academyNameUrdu, 120);
-      if (typeof req.body.academyNameArabic === 'string') allowed.academyNameArabic = cleanString(req.body.academyNameArabic, 120);
       if (typeof req.body.ownerName === 'string') allowed.ownerName = cleanString(req.body.ownerName, 100);
       if (typeof req.body.headOfficeCity === 'string') allowed.headOfficeCity = cleanString(req.body.headOfficeCity, 80);
       if (typeof req.body.contactNumber === 'string') allowed.contactNumber = cleanString(req.body.contactNumber, 30);
@@ -450,8 +449,10 @@ async function startServer() {
       if (typeof req.body.easyPaisaAccountTitle === 'string') allowed.easyPaisaAccountTitle = cleanString(req.body.easyPaisaAccountTitle, 100);
       if (typeof req.body.easyPaisaAccountNumber === 'string') allowed.easyPaisaAccountNumber = cleanString(req.body.easyPaisaAccountNumber, 30);
       if (typeof req.body.motherMemorialName === 'string') allowed.motherMemorialName = cleanString(req.body.motherMemorialName, 100);
+      if (typeof req.body.motherMemorialUrdu === 'string') allowed.motherMemorialUrdu = cleanString(req.body.motherMemorialUrdu, 120);
       if (typeof req.body.heroHeadline === 'string') allowed.heroHeadline = cleanString(req.body.heroHeadline, 200);
       if (typeof req.body.heroSubheadline === 'string') allowed.heroSubheadline = cleanString(req.body.heroSubheadline, 400);
+      if (typeof req.body.noticeBannerText === 'string') allowed.noticeBannerText = cleanString(req.body.noticeBannerText, 300);
       if (typeof req.body.facebookGroupUrl === 'string') {
         const safeUrl = sanitizeHttpUrl(req.body.facebookGroupUrl);
         if (safeUrl) allowed.facebookGroupUrl = safeUrl;
@@ -475,15 +476,32 @@ async function startServer() {
     try {
       const studentName = cleanString(req.body?.studentName, 120);
       const transactionId = cleanString(req.body?.transactionId, 100);
-      const paymentMethod = cleanString(req.body?.paymentMethod, 60);
+      const ALLOWED_PAYMENT_METHODS: PaymentReceipt['paymentMethod'][] = [
+        'EasyPaisa',
+        'JazzCash',
+        'Meezan Bank',
+        'Bank Alfalah',
+        'HBL',
+        'SadaPay',
+        'NayaPay',
+        'International Wire',
+        'Card / Stripe',
+        'PayPal',
+        'Remittance (Western Union/MoneyGram)',
+        'Bank Transfer',
+        'Other',
+      ];
+      const rawMethod = cleanString(req.body?.paymentMethod, 60);
       const amountPKR = cleanPositiveNumber(req.body?.amountPKR, 0);
-
-      if (!studentName || amountPKR <= 0 || !transactionId || !paymentMethod) {
+      if (!studentName || amountPKR <= 0 || !transactionId || !rawMethod) {
         return res.status(400).json({
           success: false,
           error: 'Valid studentName, positive amountPKR, transactionId, and paymentMethod are required',
         });
       }
+      const paymentMethod: PaymentReceipt['paymentMethod'] = (ALLOWED_PAYMENT_METHODS as string[]).includes(rawMethod)
+        ? (rawMethod as PaymentReceipt['paymentMethod'])
+        : 'Other';
 
       const receipt = db.addPayment({
         id: cleanString(req.body?.id, 60) || `pay-${Date.now()}`,
@@ -492,10 +510,10 @@ async function startServer() {
         amountPKR,
         amountUSD: cleanPositiveNumber(req.body?.amountUSD, Math.round(amountPKR / 280)),
         paymentMethod,
+        senderAccountOrPhone: cleanString(req.body?.senderAccountOrPhone || req.body?.senderPhone, 60) || 'Verified Sender',
         transactionId,
         date: new Date().toISOString().split('T')[0],
         status: 'Pending Verification',
-        senderPhone: cleanString(req.body?.senderPhone, 30),
         notes: cleanString(req.body?.notes, 300),
       });
       res.json({ success: true, payment: receipt });
@@ -615,7 +633,6 @@ async function startServer() {
         image: sanitizeHttpUrl(req.body?.image, '/images/quran-study-hero.jpg'),
         features: Array.isArray(req.body?.features) ? req.body.features.map((f: unknown) => cleanString(f, 120)).filter(Boolean) : ['1-on-1 Live Class', 'Certified Qari'],
         syllabus: Array.isArray(req.body?.syllabus) ? req.body.syllabus.map((s: unknown) => cleanString(s, 140)).filter(Boolean) : ['Foundational Module'],
-        isFeatured: Boolean(req.body?.isFeatured),
       };
       const course = db.addCourse(newCourse);
       res.json({ success: true, course });
@@ -634,7 +651,6 @@ async function startServer() {
       if (req.body.feePKR !== undefined) allowed.feePKR = cleanPositiveNumber(req.body.feePKR, 19600);
       if (req.body.feeUSD !== undefined) allowed.feeUSD = cleanPositiveNumber(req.body.feeUSD, 70);
       if (typeof req.body.image === 'string') allowed.image = sanitizeHttpUrl(req.body.image, '/images/quran-study-hero.jpg');
-      if (typeof req.body.isFeatured === 'boolean') allowed.isFeatured = req.body.isFeatured;
 
       const course = db.updateCourse(req.params.id, allowed);
       if (!course) {
@@ -673,8 +689,10 @@ async function startServer() {
         country,
         address: cleanString(req.body?.address, 240) || `${city}, ${country}`,
         phone: cleanString(req.body?.phone, 40) || '03447956085',
-        isHeadOffice: Boolean(req.body?.isHeadOffice),
-        timings: cleanString(req.body?.timings, 120) || '24 Hours (3 × 8h Shifts with 1h Break)',
+        email: cleanString(req.body?.email, 120) || 'info@shaheenalzaitoon.com',
+        manager: cleanString(req.body?.manager, 100) || 'Regional Coordinator',
+        isHeadquarters: Boolean(req.body?.isHeadquarters ?? req.body?.isHeadOffice),
+        activeStudents: Math.round(cleanPositiveNumber(req.body?.activeStudents, 0)),
       };
       const branch = db.addBranch(newBranch);
       res.json({ success: true, branch });
@@ -976,22 +994,26 @@ async function startServer() {
       const adPayload: AdCampaign = {
         id: cleanString(req.body?.id, 60) || `ad-${Date.now()}`,
         title,
-        advertiserName: cleanString(req.body?.advertiserName, 120) || 'Shaheen Ecosystem',
-        type: req.body?.type || 'Banner',
         targetBrand: targetBrand as AdCampaign['targetBrand'],
+        placement: (req.body?.placement || 'In-feed Featured') as AdCampaign['placement'],
         imageUrl: sanitizeHttpUrl(req.body?.imageUrl, '/images/quran-study-hero.jpg'),
         linkUrl: sanitizeHttpUrl(req.body?.linkUrl, '/'),
-        placement: req.body?.placement || 'In-feed Featured',
-        status: req.body?.status === 'Paused' ? 'Paused' : 'Active',
-        clicks: 0,
         impressions: 0,
+        clicks: 0,
+        leads: 0,
+        conversions: 0,
+        status: req.body?.status === 'Paused' ? 'Paused' : 'Active',
+        pkrSpent: 0,
+        pkrRevenue: 0,
+        campaignType: req.body?.campaignType || 'Free Social Post',
         budgetPKR: cleanPositiveNumber(req.body?.budgetPKR, 0),
-        startDate: cleanString(req.body?.startDate, 20) || new Date().toISOString().split('T')[0],
-        endDate: cleanString(req.body?.endDate, 20) || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+        paymentStatus: req.body?.paymentStatus || 'Free',
+        platforms: Array.isArray(req.body?.platforms) ? req.body.platforms : ['Website Banner'],
+        headline: cleanString(req.body?.headline, 160) || title,
         description: cleanString(req.body?.description, 600),
         ctaText: cleanString(req.body?.ctaText, 60) || 'Learn More',
-        platforms: Array.isArray(req.body?.platforms) ? req.body.platforms : ['Website Banner'],
-        paymentTier: req.body?.paymentTier === 'Paid' ? 'Paid' : 'Free',
+        scheduleDate: cleanString(req.body?.scheduleDate, 30) || new Date().toISOString().split('T')[0],
+        createdAt: new Date().toISOString().split('T')[0],
       };
       const ad = db.addAdCampaign(adPayload);
       res.json({ success: true, ad });
@@ -1005,7 +1027,13 @@ async function startServer() {
     try {
       const allowed: Partial<AdCampaign> = {};
       if (typeof req.body.title === 'string') allowed.title = cleanString(req.body.title, 160);
-      if (req.body.status === 'Active' || req.body.status === 'Paused' || req.body.status === 'Pending Payment' || req.body.status === 'Completed') {
+      if (
+        req.body.status === 'Active' ||
+        req.body.status === 'Paused' ||
+        req.body.status === 'Scheduled' ||
+        req.body.status === 'Completed' ||
+        req.body.status === 'Draft'
+      ) {
         allowed.status = req.body.status;
       }
       if (typeof req.body.ctaText === 'string') allowed.ctaText = cleanString(req.body.ctaText, 60);
@@ -1051,18 +1079,18 @@ async function startServer() {
   app.post('/api/referrals', (req, res) => {
     try {
       const referrerName = cleanString(req.body?.referrerName, 120);
-      const referredName = cleanString(req.body?.referredName, 120);
-      if (!referrerName || !referredName) {
-        return res.status(400).json({ success: false, error: 'Referrer and referred names are required' });
+      const referredUser = cleanString(req.body?.referredUser || req.body?.referredName, 120);
+      if (!referrerName || !referredUser) {
+        return res.status(400).json({ success: false, error: 'Referrer and referred user names are required' });
       }
       const refPayload: ReferralRecord = {
         id: cleanString(req.body?.id, 60) || `ref-${Date.now()}`,
         referrerName,
-        referrerPhone: cleanString(req.body?.referrerPhone, 30),
-        referredName,
-        referredService: req.body?.referredService || 'Quran Academy',
-        status: 'Pending',
-        commissionEarnedPKR: cleanPositiveNumber(req.body?.commissionEarnedPKR, 1500),
+        referralCode: cleanString(req.body?.referralCode, 40) || `SZA-${Date.now().toString().slice(-5)}`,
+        referredUser,
+        brand: (req.body?.brand || req.body?.referredService || 'Quran Academy') as ReferralRecord['brand'],
+        rewardStatus: 'Pending',
+        rewardAmountPKR: cleanPositiveNumber(req.body?.rewardAmountPKR ?? req.body?.commissionEarnedPKR, 1500),
         date: new Date().toISOString().split('T')[0],
       };
       const ref = db.addReferral(refPayload);
@@ -1076,20 +1104,17 @@ async function startServer() {
   app.post('/api/affiliates', (req, res) => {
     try {
       const name = cleanString(req.body?.name, 120);
-      const phone = cleanString(req.body?.phone, 30);
-      if (!name || !phone) {
-        return res.status(400).json({ success: false, error: 'Partner name and phone are required' });
+      const websiteOrChannel = cleanString(req.body?.websiteOrChannel || req.body?.channel || req.body?.phone, 120);
+      if (!name || !websiteOrChannel) {
+        return res.status(400).json({ success: false, error: 'Partner name and website/channel are required' });
       }
       const affPayload: AffiliatePartner = {
         id: cleanString(req.body?.id, 60) || `aff-${Date.now()}`,
         name,
-        phone,
-        city: cleanString(req.body?.city, 80) || 'Rawalpindi',
-        channel: cleanString(req.body?.channel, 100) || 'WhatsApp / Facebook',
-        promoCode: cleanString(req.body?.promoCode, 40) || `SZA-${Date.now().toString().slice(-4)}`,
-        totalReferrals: 0,
-        totalEarningsPKR: 0,
-        status: 'Active',
+        websiteOrChannel,
+        commissionTier: req.body?.commissionTier === 'Gold 15%' || req.body?.commissionTier === 'Platinum 20%' ? req.body.commissionTier : 'Standard 10%',
+        totalEarnedPKR: Math.round(cleanPositiveNumber(req.body?.totalEarnedPKR, 0)),
+        status: req.body?.status === 'Pending Approval' ? 'Pending Approval' : 'Active',
       };
       const aff = db.addAffiliatePartner(affPayload);
       res.json({ success: true, affiliate: aff });
@@ -1103,19 +1128,20 @@ async function startServer() {
   app.post('/api/social-accounts', requireAdminAuth, (req, res) => {
     try {
       const platform = req.body?.platform;
-      const accountName = cleanString(req.body?.accountName, 120);
-      if (!platform || !accountName) {
-        return res.status(400).json({ success: false, error: 'Platform and accountName are required' });
+      const name = cleanString(req.body?.name || req.body?.accountName, 120);
+      if (!platform || !name) {
+        return res.status(400).json({ success: false, error: 'Platform and account name are required' });
       }
       const accPayload: SocialAccount = {
         id: cleanString(req.body?.id, 60) || `soc-${Date.now()}`,
         platform,
-        accountName,
-        accountHandle: cleanString(req.body?.accountHandle, 120) || accountName,
-        followersCount: Math.round(cleanPositiveNumber(req.body?.followersCount, 0)),
+        name,
+        handleOrId: cleanString(req.body?.handleOrId || req.body?.accountHandle, 120) || name,
+        followersOrMembers: Math.round(cleanPositiveNumber(req.body?.followersOrMembers ?? req.body?.followersCount, 0)),
         isConnected: Boolean(req.body?.isConnected),
         autoPostEnabled: Boolean(req.body?.autoPostEnabled),
-        lastSynced: new Date().toISOString().split('T')[0],
+        avatarUrl: typeof req.body?.avatarUrl === 'string' ? sanitizeHttpUrl(req.body.avatarUrl, '/images/islamic-community-banner.jpg') : undefined,
+        category: cleanString(req.body?.category, 80) || undefined,
       };
       const acc = db.addSocialAccount(accPayload);
       res.json({ success: true, account: acc });

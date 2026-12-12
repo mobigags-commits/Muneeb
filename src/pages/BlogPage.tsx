@@ -1,6 +1,7 @@
 import React from 'react';
-import { FileText, Clock, User, ArrowRight, Sparkles } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { SafeImage } from '../components/SafeImage';
 
 export const BlogPage: React.FC = () => {
   const { blogPosts } = useAcademy();
@@ -28,10 +29,10 @@ export const BlogPage: React.FC = () => {
               className="bg-gradient-to-b from-red-900 to-red-950 border border-amber-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col justify-between space-y-4 p-6"
             >
               <div className="space-y-4">
-                <img
+                <SafeImage
                   src={post.image}
+                  fallbackSrc="/images/islamic-library-study.jpg"
                   alt={post.title}
-                  referrerPolicy="no-referrer"
                   className="w-full h-48 object-cover rounded-2xl border border-amber-500/30"
                 />
                 <div className="flex items-center gap-3 text-xs text-amber-300">

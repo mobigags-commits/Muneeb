@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Video, Mic, MicOff, Volume2, BookOpen, Users, Play, MessageSquare, CheckCircle, Clock, Sun, Moon } from 'lucide-react';
+import { Mic, MicOff, BookOpen, MessageSquare, Clock, Sun, Moon } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { SafeImage } from '../components/SafeImage';
 
 export const LiveClassesPage: React.FC = () => {
-  const { courses, teachers } = useAcademy();
+  const { teachers } = useAcademy();
   const [micMuted, setMicMuted] = useState(false);
-  const [activeBoardTab, setActiveBoardTab] = useState<'qaida' | 'tajweed' | 'quran'>('qaida');
+  const [activeBoardTab, setActiveBoardTab] = useState<'qaida' | 'tajweed'>('qaida');
+  const activeTeacher = teachers[0];
 
   return (
     <div className="bg-red-950 text-white min-h-screen py-10 px-4 sm:px-6 lg:px-8 space-y-8">
@@ -137,29 +139,61 @@ export const LiveClassesPage: React.FC = () => {
             </div>
 
             {/* Interactive Lesson Display */}
-            <div className="bg-red-950/90 border-2 border-amber-500/40 rounded-2xl p-8 text-center space-y-6">
-              <div className="text-amber-300 font-serif text-4xl sm:text-5xl font-arabic tracking-widest leading-relaxed">
-                ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي
+            {activeBoardTab === 'qaida' ? (
+              <div className="bg-red-950/90 border-2 border-amber-500/40 rounded-2xl p-8 text-center space-y-6">
+                <div className="text-amber-300 font-serif text-4xl sm:text-5xl font-arabic tracking-widest leading-relaxed" dir="rtl">
+                  ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي
+                </div>
+                <p className="text-xs text-red-200 max-w-md mx-auto">
+                  Lesson 1: Arabic Alphabets &amp; Letter Recognition (Huruf-al-Hijaa) in Noorani Qaida.
+                </p>
               </div>
-              <p className="text-xs text-red-200 max-w-md mx-auto">
-                Lesson 1: Arabic Alphabets & Makharij Pronunciation Points (Throat, Tongue, Lips).
-              </p>
-            </div>
+            ) : (
+              <div className="bg-red-950/90 border-2 border-amber-500/40 rounded-2xl p-6 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+                  <div className="p-3.5 rounded-xl bg-red-900/60 border border-amber-500/30 space-y-1">
+                    <div className="text-xs font-bold text-amber-300">Al-Halq (Throat Letters)</div>
+                    <div className="text-2xl font-arabic text-white tracking-wider" dir="rtl">ء هـ • ع ح • غ خ</div>
+                    <div className="text-[11px] text-red-200">Lower, middle, and upper throat articulation points.</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-red-900/60 border border-amber-500/30 space-y-1">
+                    <div className="text-xs font-bold text-amber-300">Ash-Shafatan (Lip Letters)</div>
+                    <div className="text-2xl font-arabic text-white tracking-wider" dir="rtl">ف و ب م</div>
+                    <div className="text-[11px] text-red-200">Articulated using inner lower lip or meeting of both lips.</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-red-900/60 border border-amber-500/30 space-y-1">
+                    <div className="text-xs font-bold text-amber-300">Al-Lisan (Tongue Points)</div>
+                    <div className="text-2xl font-arabic text-white tracking-wider" dir="rtl">ق ك ج ش ي ض ل ن ر ط د ت ص ز س ظ ذ ث</div>
+                    <div className="text-[11px] text-red-200">Ten precise zones along root, middle, edge, and tip of tongue.</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-red-900/60 border border-amber-500/30 space-y-1">
+                    <div className="text-xs font-bold text-amber-300">Al-Khayshoom (Nasal Ghunnah)</div>
+                    <div className="text-2xl font-arabic text-white tracking-wider" dir="rtl">نّ مّ (2 Counts)</div>
+                    <div className="text-[11px] text-red-200">Nasalized resonance held smoothly on Mushaddad Noon &amp; Meem.</div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Teacher & Video Audio Box */}
           <div className="lg:col-span-4 space-y-4">
             <div className="bg-red-900/80 border border-amber-500/30 rounded-2xl p-5 space-y-3">
               <div className="flex items-center gap-3">
-                <img
-                  src={teachers[0].image}
-                  alt={`${teachers[0].name} - Certified Qari at Shaheen Al Zaitoon Quran Academy`}
+                <SafeImage
+                  src={activeTeacher?.image || '/images/quran-teacher-studio.jpg'}
+                  fallbackSrc="/images/quran-teacher-studio.jpg"
+                  alt={`${activeTeacher?.name || 'Certified Qari'} - Certified Qari at Shaheen Al Zaitoon Quran Academy`}
                   className="w-12 h-12 rounded-xl object-cover border-2 border-amber-400"
                 />
                 <div>
                   <div className="text-xs text-emerald-400 font-bold">● Connected Qari</div>
-                  <h4 className="font-serif font-bold text-sm text-amber-200">{teachers[0].name}</h4>
-                  <div className="text-[11px] text-red-300">{teachers[0].title}</div>
+                  <h4 className="font-serif font-bold text-sm text-amber-200">
+                    {activeTeacher?.name || 'Qari Muneeb Ur Rehman'}
+                  </h4>
+                  <div className="text-[11px] text-red-300">
+                    {activeTeacher?.title || 'Senior Tajweed Instructor'}
+                  </div>
                 </div>
               </div>
             </div>

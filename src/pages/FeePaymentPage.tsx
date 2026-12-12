@@ -34,6 +34,7 @@ import {
   getAllWeeklyPlansForCourse,
 } from '../utils/weeklyPlanPricing';
 import { PaymentMethodForms, SupportedPaymentMethod } from '../components/PaymentMethodForms';
+import { buildWhatsAppUrl, openExternalUrl } from '../utils/externalLinks';
 
 type PaymentTab =
   | 'easypaisa'
@@ -203,8 +204,7 @@ export const FeePaymentPage: React.FC = () => {
 
   const handleWhatsAppShareReceipt = (receipt: any) => {
     const text = `Assalamu Alaikum Founder Muneeb Ur Rehman!\n\nI have submitted my tuition fee payment receipt for Shaheen Al Zaitoon Quran Academy:\n\n• Receipt No: ${receipt.id}\n• Student Name: ${receipt.studentName}\n• Course: ${receipt.courseTitle}\n• Amount: Rs. ${receipt.amountPKR.toLocaleString()} PKR ($${receipt.amountUSD} USD)\n• Method: ${receipt.senderBankOrWallet || receipt.paymentMethod}\n• Transaction ID: ${receipt.transactionId}\n• Date: ${receipt.date}\n\nPlease confirm verification. JazakAllah Khair!`;
-    const cleanPhone = siteSettings.whatsappNumber.replace(/[^0-9]/g, '');
-    window.open(`https://wa.me/${cleanPhone.startsWith('92') ? cleanPhone : '92' + cleanPhone.replace(/^0/, '')}?text=${encodeURIComponent(text)}`, '_blank');
+    openExternalUrl(buildWhatsAppUrl(siteSettings.whatsappNumber, text));
   };
 
   const filteredHistory = payments.filter((p) => {

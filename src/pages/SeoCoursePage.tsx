@@ -2,12 +2,8 @@ import React, { useState } from 'react';
 import {
   BookOpen,
   CheckCircle,
-  Clock,
-  Globe,
   Award,
   Users,
-  Shield,
-  Phone,
   MessageSquare,
   Sparkles,
   ChevronDown,
@@ -15,19 +11,14 @@ import {
   ArrowRight,
   CreditCard,
   GraduationCap,
-  Heart,
-  Video,
-  Layers,
-  HelpCircle,
-  FileText,
-  Calendar,
-  Lock,
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
-import { PageId } from '../types';
 import { SeoCourseData } from '../data/seoCoursesData';
 import { EasyPaisaPaymentModal } from '../components/EasyPaisaPaymentModal';
 import { WeeklyPricingGrid } from '../components/WeeklyPricingGrid';
+import { SafeImage } from '../components/SafeImage';
+import { buildWhatsAppUrl } from '../utils/externalLinks';
+import { WeeklyClassFrequency } from '../utils/weeklyPlanPricing';
 
 interface SeoCoursePageProps {
   courseData: SeoCourseData;
@@ -37,6 +28,7 @@ export const SeoCoursePage: React.FC<SeoCoursePageProps> = ({ courseData }) => {
   const { setActivePage, setSelectedCourseForEnroll, siteSettings, courses } = useAcademy();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [selectedWeeklyDays, setSelectedWeeklyDays] = useState<WeeklyClassFrequency>(5);
 
   const toggleFaq = (index: number) => {
     setOpenFaq(openFaq === index ? null : index);
@@ -136,9 +128,10 @@ export const SeoCoursePage: React.FC<SeoCoursePageProps> = ({ courseData }) => {
                 </button>
 
                 <a
-                  href={`https://wa.me/92${siteSettings.whatsappNumber.replace(/^0/, '')}?text=${encodeURIComponent(
+                  href={buildWhatsAppUrl(
+                    siteSettings.whatsappNumber,
                     `Assalam-o-Alaikum! I am interested in enrolling in ${courseData.h1}. Please guide me about class timings and tutor availability.`
-                  )}`}
+                  )}
                   target="_blank"
                   rel="noreferrer"
                   className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm px-6 py-3.5 rounded-xl shadow-lg flex items-center gap-2 transition-transform hover:scale-105"
@@ -179,11 +172,11 @@ export const SeoCoursePage: React.FC<SeoCoursePageProps> = ({ courseData }) => {
             <div className="lg:col-span-5">
               <div className="bg-red-950/90 border-2 border-amber-500/40 rounded-2xl overflow-hidden shadow-2xl space-y-4">
                 <div className="relative h-48 overflow-hidden">
-                  <img
+                  <SafeImage
                     src={courseData.featuredImage}
+                    fallbackSrc="/images/quran-study-hero.jpg"
                     alt={`${courseData.h1} - Shaheen Al Zaitoon Online Quran Academy`}
                     className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-red-950 via-transparent to-transparent" />
                   <span className="absolute bottom-3 left-3 bg-amber-500 text-red-950 font-bold text-xs px-3 py-1 rounded-full shadow">
@@ -414,7 +407,7 @@ export const SeoCoursePage: React.FC<SeoCoursePageProps> = ({ courseData }) => {
               </button>
 
               <a
-                href={`https://wa.me/92${siteSettings.whatsappNumber.replace(/^0/, '')}`}
+                href={buildWhatsAppUrl(siteSettings.whatsappNumber)}
                 target="_blank"
                 rel="noreferrer"
                 className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-6 py-3.5 rounded-xl shadow flex items-center justify-center gap-2"
@@ -429,10 +422,11 @@ export const SeoCoursePage: React.FC<SeoCoursePageProps> = ({ courseData }) => {
         {/* 8. FLEXIBLE WEEKLY CLASS SCHEDULES & FEE PLANS (1 to 6 DAYS/WEEK) */}
         <section className="space-y-4">
           <WeeklyPricingGrid
-            baseFeePKR={courseData.feePKR}
-            baseFeeUSD={courseData.feeUSD}
-            courseTitle={courseData.h1}
-            onSelectPlan={(_plan) => {
+            feePKR={courseData.feePKR}
+            feeUSD={courseData.feeUSD}
+            selectedDays={selectedWeeklyDays}
+            onSelectPlan={(days) => {
+              setSelectedWeeklyDays(days);
               handleEnrollClick();
             }}
           />
@@ -545,15 +539,16 @@ export const SeoCoursePage: React.FC<SeoCoursePageProps> = ({ courseData }) => {
             </button>
 
             <a
-              href={`https://wa.me/92${siteSettings.whatsappNumber.replace(/^0/, '')}?text=${encodeURIComponent(
+              href={buildWhatsAppUrl(
+                siteSettings.whatsappNumber,
                 `Assalam-o-Alaikum! I want to enroll in ${courseData.h1} for myself/my child.`
-              )}`}
+              )}
               target="_blank"
               rel="noreferrer"
               className="bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-sm px-8 py-4 rounded-xl shadow-2xl flex items-center gap-2 transition-transform hover:scale-105"
             >
               <MessageSquare className="w-5 h-5" />
-              <span>Contact via WhatsApp: 03447956085</span>
+              <span>Contact via WhatsApp: {siteSettings.whatsappNumber}</span>
             </a>
           </div>
         </section>

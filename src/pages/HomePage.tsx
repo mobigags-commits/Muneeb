@@ -32,6 +32,8 @@ import { AIChatAssistant } from '../components/AIChatAssistant';
 import { EasyPaisaPaymentModal } from '../components/EasyPaisaPaymentModal';
 import { FacebookGroupWidget } from '../components/FacebookGroupWidget';
 import { AcademyLogo } from '../components/AcademyLogo';
+import { SafeImage } from '../components/SafeImage';
+import { buildWhatsAppUrl } from '../utils/externalLinks';
 
 export const HomePage: React.FC = () => {
   const {
@@ -177,13 +179,13 @@ export const HomePage: React.FC = () => {
                 </button>
 
                 <a
-                  href={`https://wa.me/92${siteSettings.whatsappNumber.replace(/^0/, '')}`}
+                  href={buildWhatsAppUrl(siteSettings.whatsappNumber)}
                   target="_blank"
                   rel="noreferrer"
                   className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-base px-6 py-4 rounded-xl shadow-xl flex items-center gap-2 transition-all"
                 >
                   <MessageSquare className="w-5 h-5" />
-                  <span>WhatsApp 03447956085</span>
+                  <span>WhatsApp {siteSettings.whatsappNumber}</span>
                 </a>
               </div>
 
@@ -338,10 +340,10 @@ export const HomePage: React.FC = () => {
                 className="bg-gradient-to-b from-red-900 to-red-950 border border-amber-500/30 rounded-2xl overflow-hidden shadow-xl hover:border-amber-400 transition-all flex flex-col group"
               >
                 <div className="relative h-48 overflow-hidden">
-                  <img
+                  <SafeImage
                     src={course.image}
+                    fallbackSrc="/images/quran-study-hero.jpg"
                     alt={course.title}
-                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-red-950 via-transparent to-transparent" />
