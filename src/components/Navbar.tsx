@@ -163,9 +163,10 @@ export const Navbar: React.FC = () => {
     const courseMatches = courses
       .filter(
         (c) =>
-          c.title.toLowerCase().includes(q) ||
-          c.category.toLowerCase().includes(q) ||
-          c.description.toLowerCase().includes(q)
+          c.isVisible !== false &&
+          (c.title.toLowerCase().includes(q) ||
+            c.category.toLowerCase().includes(q) ||
+            c.description.toLowerCase().includes(q))
       )
       .slice(0, 4)
       .map((c) => ({

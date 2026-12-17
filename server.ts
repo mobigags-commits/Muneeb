@@ -619,20 +619,36 @@ async function startServer() {
       if (!title) {
         return res.status(400).json({ success: false, error: 'Course title is required' });
       }
+      const VALID_CATEGORIES: Course['category'][] = ['qaida', 'tajweed', 'hifz', 'translation', 'ladies', 'kids', 'arabic'];
+      const VALID_LEVELS: Course['level'][] = ['Beginner', 'Intermediate', 'Advanced', 'All Levels'];
+      const VALID_AUDIENCES: Course['targetAudience'][] = ['Children', 'Adults', 'Ladies', 'Everyone'];
+
+      const category: Course['category'] = VALID_CATEGORIES.includes(req.body?.category) ? req.body.category : 'tajweed';
+      const level: Course['level'] = VALID_LEVELS.includes(req.body?.level) ? req.body.level : 'All Levels';
+      const targetAudience: Course['targetAudience'] = VALID_AUDIENCES.includes(req.body?.targetAudience) ? req.body.targetAudience : 'Everyone';
+
       const newCourse: Course = {
         id: cleanString(req.body?.id, 60) || `course-${Date.now()}`,
         title,
         titleUrdu: cleanString(req.body?.titleUrdu, 160) || undefined,
-        category: req.body?.category || 'tajweed',
+        titleArabic: cleanString(req.body?.titleArabic, 160) || undefined,
+        category,
         description: cleanString(req.body?.description, 600) || '1-on-1 Live Online Quran Program.',
         duration: cleanString(req.body?.duration, 80) || '6 Months',
-        level: req.body?.level || 'All Levels',
-        targetAudience: req.body?.targetAudience || 'Everyone',
+        level,
+        targetAudience,
         feePKR: cleanPositiveNumber(req.body?.feePKR, 19600),
         feeUSD: cleanPositiveNumber(req.body?.feeUSD, 70),
         image: sanitizeHttpUrl(req.body?.image, '/images/quran-study-hero.jpg'),
-        features: Array.isArray(req.body?.features) ? req.body.features.map((f: unknown) => cleanString(f, 120)).filter(Boolean) : ['1-on-1 Live Class', 'Certified Qari'],
-        syllabus: Array.isArray(req.body?.syllabus) ? req.body.syllabus.map((s: unknown) => cleanString(s, 140)).filter(Boolean) : ['Foundational Module'],
+        features: Array.isArray(req.body?.features)
+          ? req.body.features.map((f: unknown) => cleanString(f, 120)).filter(Boolean)
+          : ['1-on-1 Live Class', 'Certified Qari'],
+        syllabus: Array.isArray(req.body?.syllabus)
+          ? req.body.syllabus.map((s: unknown) => cleanString(s, 140)).filter(Boolean)
+          : ['Foundational Module'],
+        isVisible: req.body?.isVisible !== false,
+        displayOrder: req.body?.displayOrder !== undefined ? Math.round(cleanPositiveNumber(req.body.displayOrder, 1)) : 1,
+        customBadge: cleanString(req.body?.customBadge, 60) || undefined,
       };
       const course = db.addCourse(newCourse);
       res.json({ success: true, course });
@@ -642,15 +658,59 @@ async function startServer() {
     }
   });
 
+  app.put('/api/courses/reorder', requireAdminAuth, (req, res) => {
+    try {
+      const orderedIds = Array.isArray(req.body?.orderedIds)
+        ? req.body.orderedIds.map((id: unknown) => cleanString(id, 60)).filter(Boolean)
+        : [];
+      if (orderedIds.length === 0) {
+        return res.status(400).json({ success: false, error: 'orderedIds array is required' });
+      }
+      const courses = db.reorderCourses(orderedIds);
+      res.json({ success: true, courses });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to reorder courses';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.post('/api/courses/reset', requireAdminAuth, (_req, res) => {
+    try {
+      const courses = db.resetCoursesToDefault();
+      res.json({ success: true, courses });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to reset courses';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
   app.put('/api/courses/:id', requireAdminAuth, (req, res) => {
     try {
+      const VALID_CATEGORIES: Course['category'][] = ['qaida', 'tajweed', 'hifz', 'translation', 'ladies', 'kids', 'arabic'];
+      const VALID_LEVELS: Course['level'][] = ['Beginner', 'Intermediate', 'Advanced', 'All Levels'];
+      const VALID_AUDIENCES: Course['targetAudience'][] = ['Children', 'Adults', 'Ladies', 'Everyone'];
+
       const allowed: Partial<Course> = {};
       if (typeof req.body.title === 'string') allowed.title = cleanString(req.body.title, 160);
+      if (typeof req.body.titleUrdu === 'string') allowed.titleUrdu = cleanString(req.body.titleUrdu, 160) || undefined;
+      if (typeof req.body.titleArabic === 'string') allowed.titleArabic = cleanString(req.body.titleArabic, 160) || undefined;
+      if (VALID_CATEGORIES.includes(req.body.category)) allowed.category = req.body.category;
+      if (VALID_LEVELS.includes(req.body.level)) allowed.level = req.body.level;
+      if (VALID_AUDIENCES.includes(req.body.targetAudience)) allowed.targetAudience = req.body.targetAudience;
       if (typeof req.body.description === 'string') allowed.description = cleanString(req.body.description, 600);
       if (typeof req.body.duration === 'string') allowed.duration = cleanString(req.body.duration, 80);
       if (req.body.feePKR !== undefined) allowed.feePKR = cleanPositiveNumber(req.body.feePKR, 19600);
       if (req.body.feeUSD !== undefined) allowed.feeUSD = cleanPositiveNumber(req.body.feeUSD, 70);
       if (typeof req.body.image === 'string') allowed.image = sanitizeHttpUrl(req.body.image, '/images/quran-study-hero.jpg');
+      if (Array.isArray(req.body.features)) {
+        allowed.features = req.body.features.map((f: unknown) => cleanString(f, 120)).filter(Boolean);
+      }
+      if (Array.isArray(req.body.syllabus)) {
+        allowed.syllabus = req.body.syllabus.map((s: unknown) => cleanString(s, 140)).filter(Boolean);
+      }
+      if (typeof req.body.isVisible === 'boolean') allowed.isVisible = req.body.isVisible;
+      if (req.body.displayOrder !== undefined) allowed.displayOrder = Math.round(cleanPositiveNumber(req.body.displayOrder, 1));
+      if (typeof req.body.customBadge === 'string') allowed.customBadge = cleanString(req.body.customBadge, 60) || undefined;
 
       const course = db.updateCourse(req.params.id, allowed);
       if (!course) {

@@ -77,6 +77,8 @@ interface AcademyContextType {
   addCourse: (course: Course) => Promise<boolean>;
   updateCourse: (id: string, updated: Partial<Course>) => Promise<boolean>;
   deleteCourse: (id: string) => Promise<boolean>;
+  reorderCourses: (orderedIds: string[]) => Promise<boolean>;
+  resetCoursesToDefault: () => Promise<boolean>;
 
   // Teachers & Staff
   teachers: Teacher[];
@@ -606,6 +608,49 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setLastCloudSync(new Date().toLocaleTimeString());
     }
     return ok;
+  };
+
+  const reorderCourses = async (orderedIds: string[]): Promise<boolean> => {
+    setCourses((prev) => {
+      const map = new Map<string, Course>(prev.map((c) => [c.id, c]));
+      const next: Course[] = [];
+      orderedIds.forEach((id, idx) => {
+        const found = map.get(id);
+        if (found) {
+          next.push({ ...found, displayOrder: idx + 1 });
+          map.delete(id);
+        }
+      });
+      for (const rest of map.values()) {
+        next.push({ ...rest, displayOrder: next.length + 1 });
+      }
+      return next;
+    });
+    setCloudSyncStatus('syncing');
+    const synced = await api.reorderCloudCourses(orderedIds);
+    if (synced) {
+      setCourses(synced);
+      setCloudSyncStatus('synced');
+      setLastCloudSync(new Date().toLocaleTimeString());
+      return true;
+    }
+    setCloudSyncStatus('offline');
+    return false;
+  };
+
+  const resetCoursesToDefault = async (): Promise<boolean> => {
+    const defaults = initialCourses.map((c, idx) => ({ ...c, isVisible: true, displayOrder: idx + 1 }));
+    setCourses(defaults);
+    setCloudSyncStatus('syncing');
+    const synced = await api.resetCloudCourses();
+    if (synced) {
+      setCourses(synced);
+      setCloudSyncStatus('synced');
+      setLastCloudSync(new Date().toLocaleTimeString());
+      return true;
+    }
+    setCloudSyncStatus('offline');
+    return false;
   };
 
   const addTeacher = (teacher: Teacher) => {
@@ -1160,6 +1205,8 @@ export const AcademyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addCourse,
         updateCourse,
         deleteCourse,
+        reorderCourses,
+        resetCoursesToDefault,
         teachers,
         addTeacher,
         shifts,

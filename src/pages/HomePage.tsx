@@ -334,7 +334,12 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {courses.slice(0, 6).map((course) => (
+            {courses
+              .filter((c) => c.isVisible !== false)
+              .slice()
+              .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999))
+              .slice(0, 6)
+              .map((course) => (
               <div
                 key={course.id}
                 className="bg-gradient-to-b from-red-900 to-red-950 border border-amber-500/30 rounded-2xl overflow-hidden shadow-xl hover:border-amber-400 transition-all flex flex-col group"
@@ -350,6 +355,11 @@ export const HomePage: React.FC = () => {
                   <span className="absolute top-3 left-3 bg-red-950/90 text-amber-300 text-xs uppercase font-extrabold px-3 py-1 rounded-full border border-amber-500/40">
                     {course.level}
                   </span>
+                  {course.customBadge && (
+                    <span className="absolute top-3 right-3 bg-emerald-600/95 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">
+                      {course.customBadge}
+                    </span>
+                  )}
                   <span className="absolute bottom-3 right-3 bg-amber-500 text-red-950 text-sm font-bold px-3.5 py-1 rounded-full">
                     Rs. {course.feePKR.toLocaleString()} / mo
                   </span>

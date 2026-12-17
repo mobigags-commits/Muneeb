@@ -249,6 +249,40 @@ export function deleteCourse(id: string): boolean {
   return false;
 }
 
+export function reorderCourses(orderedIds: string[]): Course[] {
+  const db = getDatabase();
+  const courseMap = new Map<string, Course>();
+  for (const c of db.courses) {
+    courseMap.set(c.id, c);
+  }
+  const reordered: Course[] = [];
+  orderedIds.forEach((id, idx) => {
+    const found = courseMap.get(id);
+    if (found) {
+      reordered.push({ ...found, displayOrder: idx + 1 });
+      courseMap.delete(id);
+    }
+  });
+  let tailIdx = reordered.length + 1;
+  for (const remaining of courseMap.values()) {
+    reordered.push({ ...remaining, displayOrder: tailIdx++ });
+  }
+  db.courses = reordered;
+  saveDatabase(db);
+  return db.courses;
+}
+
+export function resetCoursesToDefault(): Course[] {
+  const db = getDatabase();
+  db.courses = initialCourses.map((c, idx) => ({
+    ...c,
+    isVisible: true,
+    displayOrder: idx + 1,
+  }));
+  saveDatabase(db);
+  return db.courses;
+}
+
 export function addTeacher(teacher: Teacher): Teacher {
   const db = getDatabase();
   db.teachers.unshift(teacher);

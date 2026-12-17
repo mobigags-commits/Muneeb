@@ -70,6 +70,9 @@ export interface Course {
   image: string;
   features: string[];
   syllabus: string[];
+  isVisible?: boolean;
+  displayOrder?: number;
+  customBadge?: string;
 }
 
 export interface Teacher {

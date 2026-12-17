@@ -158,6 +158,29 @@ export async function deleteCloudCourse(id: string): Promise<boolean> {
   return !!res?.success;
 }
 
+export async function reorderCloudCourses(orderedIds: string[]): Promise<Course[] | null> {
+  const res = await safeFetch<{ success: boolean; courses: Course[] }>(
+    '/courses/reorder',
+    {
+      method: 'PUT',
+      body: JSON.stringify({ orderedIds }),
+    },
+    true
+  );
+  return res?.success ? res.courses : null;
+}
+
+export async function resetCloudCourses(): Promise<Course[] | null> {
+  const res = await safeFetch<{ success: boolean; courses: Course[] }>(
+    '/courses/reset',
+    {
+      method: 'POST',
+    },
+    true
+  );
+  return res?.success ? res.courses : null;
+}
+
 export async function saveCloudBranch(branch: Branch): Promise<Branch | null> {
   const res = await safeFetch<{ success: boolean; branch: Branch }>(
     '/branches',

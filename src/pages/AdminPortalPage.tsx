@@ -40,12 +40,28 @@ import {
   Globe,
   Building,
   Edit3,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  EyeOff,
+  Copy,
+  RotateCcw,
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { Course } from '../types';
 import { AcademyLogo } from '../components/AcademyLogo';
 import { ConfirmDialog, ToastBanner, ToastMessage } from '../components/ToastConfirm';
 import { buildWhatsAppUrl } from '../utils/externalLinks';
 import { getAdminStatus } from '../utils/apiClient';
+
+const COURSE_IMAGE_PRESETS = [
+  { label: 'Quran Study Hero', value: '/images/quran-study-hero.jpg' },
+  { label: 'Tajweed Calligraphy', value: '/images/tajweed-calligraphy.jpg' },
+  { label: 'Islamic Library Study', value: '/images/islamic-library-study.jpg' },
+  { label: 'Quran Teacher Studio', value: '/images/quran-teacher-studio.jpg' },
+  { label: 'Islamic Community Banner', value: '/images/islamic-community-banner.jpg' },
+  { label: 'Zaitoon Organic Goods', value: '/images/zaitoon-organic-goods.jpg' },
+];
 
 // Helper to trigger instant CSV downloads from database tables
 function exportToCSV(filename: string, rows: Record<string, any>[]): boolean {
@@ -92,6 +108,8 @@ export const AdminPortalPage: React.FC = () => {
     addCourse,
     updateCourse,
     deleteCourse,
+    reorderCourses,
+    resetCoursesToDefault,
     branches,
     addBranch,
     deleteBranch,
@@ -203,11 +221,42 @@ export const AdminPortalPage: React.FC = () => {
 
   // CRUD Form States for Courses / Branches / ZT / Matrimonial
   const [newCourseTitle, setNewCourseTitle] = useState('');
+  const [newCourseTitleUrdu, setNewCourseTitleUrdu] = useState('');
   const [newCourseCategory, setNewCourseCategory] = useState<'qaida' | 'tajweed' | 'hifz' | 'translation' | 'ladies' | 'kids' | 'arabic'>('tajweed');
+  const [newCourseLevel, setNewCourseLevel] = useState<'Beginner' | 'Intermediate' | 'Advanced' | 'All Levels'>('All Levels');
+  const [newCourseAudience, setNewCourseAudience] = useState<'Children' | 'Adults' | 'Ladies' | 'Everyone'>('Everyone');
   const [newCourseFeePKR, setNewCourseFeePKR] = useState(19600);
   const [newCourseFeeUSD, setNewCourseFeeUSD] = useState(70);
   const [newCourseDuration, setNewCourseDuration] = useState('6 Months');
+  const [newCourseBadge, setNewCourseBadge] = useState('');
+  const [newCourseImage, setNewCourseImage] = useState('/images/quran-study-hero.jpg');
   const [newCourseDesc, setNewCourseDesc] = useState('');
+  const [newCourseFeatures, setNewCourseFeatures] = useState(
+    '1-on-1 Live Classes\n3-Day Free Trial\nMonthly Progress Report'
+  );
+  const [editingCourseDraft, setEditingCourseDraft] = useState<{
+    course: Course;
+    featuresText: string;
+    syllabusText: string;
+  } | null>(null);
+  const [isReorderingCourses, setIsReorderingCourses] = useState(false);
+
+  const orderedCourses = useMemo(
+    () => courses.slice().sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999)),
+    [courses]
+  );
+
+  const handleMoveCourse = async (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= orderedCourses.length || isReorderingCourses) return;
+    const nextOrder = orderedCourses.map((c) => c.id);
+    const [moved] = nextOrder.splice(index, 1);
+    nextOrder.splice(targetIndex, 0, moved);
+    setIsReorderingCourses(true);
+    const ok = await reorderCourses(nextOrder);
+    setIsReorderingCourses(false);
+    showToast(ok ? 'Course display order updated.' : 'Could not update course order.', ok ? 'success' : 'error');
+  };
 
   const [newBranchName, setNewBranchName] = useState('');
   const [newBranchCity, setNewBranchCity] = useState('');
@@ -1971,140 +2020,750 @@ export const AdminPortalPage: React.FC = () => {
               <div>
                 <h2 className="text-xl font-serif font-bold text-amber-200 flex items-center gap-2">
                   <BookOpen className="w-5 h-5 text-amber-400" />
-                  <span>Courses Catalog Manager ({courses.length})</span>
+                  <span>
+                    Courses Catalog Manager ({courses.filter((c) => c.isVisible !== false).length} visible /{' '}
+                    {courses.length} total)
+                  </span>
                 </h2>
-                <p className="text-xs text-red-200">Add, edit monthly tuition rates, or delete academy Quran courses</p>
+                <p className="text-xs text-red-200">
+                  Customize every course, toggle visibility on website, reorder display order, duplicate, or reset catalog.
+                </p>
               </div>
-              <button
-                onClick={() => handleExport('shaheen-courses', courses)}
-                className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPendingDelete({
+                      title: 'Reset Course Catalog',
+                      message:
+                        'Restore all courses back to the default academy catalog? Custom courses, order changes, and edits will be reset.',
+                      onConfirm: async () => {
+                        const ok = await resetCoursesToDefault();
+                        showToast(
+                          ok ? 'Course catalog restored to defaults.' : 'Failed to reset catalog.',
+                          ok ? 'success' : 'error'
+                        );
+                      },
+                    })
+                  }
+                  className="bg-red-950 hover:bg-red-800 text-amber-200 border border-amber-500/40 font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset to Default Courses</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport('shaheen-courses', orderedCourses)}
+                  className="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+              </div>
             </div>
 
+            {/* Add Custom Course Form */}
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!newCourseTitle.trim()) return;
-                await addCourse({
-                  id: `c-${Date.now().toString().slice(-5)}`,
+                const parsedFeatures = newCourseFeatures
+                  .split('\n')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const ok = await addCourse({
+                  id: `c-${Date.now().toString().slice(-6)}`,
                   title: newCourseTitle.trim(),
+                  titleUrdu: newCourseTitleUrdu.trim() || undefined,
                   category: newCourseCategory,
-                  description: newCourseDesc.trim() || '1-on-1 live online Quran classes with certified instructors.',
+                  description:
+                    newCourseDesc.trim() || '1-on-1 live online Quran classes with certified instructors.',
                   duration: newCourseDuration.trim() || '6 Months',
-                  level: 'All Levels',
-                  targetAudience: 'Everyone',
-                  feePKR: Number(newCourseFeePKR),
-                  feeUSD: Number(newCourseFeeUSD),
-                  image: '/images/quran-study-hero.jpg',
-                  features: ['1-on-1 Live Classes', '3-Day Free Trial', 'Monthly Progress Report'],
+                  level: newCourseLevel,
+                  targetAudience: newCourseAudience,
+                  feePKR: Number(newCourseFeePKR) || 19600,
+                  feeUSD: Number(newCourseFeeUSD) || 70,
+                  image: newCourseImage.trim() || '/images/quran-study-hero.jpg',
+                  customBadge: newCourseBadge.trim() || undefined,
+                  isVisible: true,
+                  displayOrder: orderedCourses.length,
+                  features: parsedFeatures.length
+                    ? parsedFeatures
+                    : ['1-on-1 Live Classes', '3-Day Free Trial', 'Monthly Progress Report'],
                   syllabus: ['Fundamentals & Pronunciation', 'Applied Recitation Practice'],
                 });
-                setNewCourseTitle('');
-                setNewCourseDesc('');
-                showToast('New course added to catalog.', 'success');
+                if (ok) {
+                  setNewCourseTitle('');
+                  setNewCourseTitleUrdu('');
+                  setNewCourseBadge('');
+                  setNewCourseDesc('');
+                  showToast('New custom course added to catalog.', 'success');
+                } else {
+                  showToast('Failed to add course.', 'error');
+                }
               }}
-              className="grid grid-cols-1 sm:grid-cols-6 gap-3 bg-red-950/80 p-4 rounded-2xl border border-red-800 text-xs"
+              className="bg-red-950/80 p-4 rounded-2xl border border-red-800 space-y-3 text-xs"
             >
-              <input
-                type="text"
-                required
-                placeholder="Course Title *"
-                value={newCourseTitle}
-                onChange={(e) => setNewCourseTitle(e.target.value)}
-                className="sm:col-span-2 bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
-              />
-              <select
-                value={newCourseCategory}
-                onChange={(e) => setNewCourseCategory(e.target.value as any)}
-                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
-              >
-                <option value="qaida">Qaida</option>
-                <option value="tajweed">Tajweed</option>
-                <option value="hifz">Hifz</option>
-                <option value="translation">Translation</option>
-                <option value="ladies">Ladies</option>
-                <option value="kids">Kids</option>
-                <option value="arabic">Arabic</option>
-              </select>
-              <input
-                type="number"
-                placeholder="Fee PKR"
-                value={newCourseFeePKR}
-                onChange={(e) => setNewCourseFeePKR(Number(e.target.value))}
-                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
-              />
-              <input
-                type="number"
-                placeholder="Fee USD"
-                value={newCourseFeeUSD}
-                onChange={(e) => setNewCourseFeeUSD(Number(e.target.value))}
-                className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
-              />
-              <button
-                type="submit"
-                className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Course</span>
-              </button>
+              <div className="font-bold text-amber-300 text-sm flex items-center gap-1.5">
+                <Plus className="w-4 h-4" />
+                <span>Add New Custom Course (اپنی مرضی کا نیا کورس شامل کریں)</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="Course Title *"
+                  value={newCourseTitle}
+                  onChange={(e) => setNewCourseTitle(e.target.value)}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <input
+                  type="text"
+                  placeholder="Urdu Title (اختیاری)"
+                  value={newCourseTitleUrdu}
+                  onChange={(e) => setNewCourseTitleUrdu(e.target.value)}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <select
+                  value={newCourseCategory}
+                  onChange={(e) => setNewCourseCategory(e.target.value as Course['category'])}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                >
+                  <option value="qaida">Category: Qaida</option>
+                  <option value="tajweed">Category: Tajweed</option>
+                  <option value="hifz">Category: Hifz</option>
+                  <option value="translation">Category: Translation</option>
+                  <option value="ladies">Category: Ladies</option>
+                  <option value="kids">Category: Kids</option>
+                  <option value="arabic">Category: Arabic</option>
+                </select>
+                <select
+                  value={newCourseAudience}
+                  onChange={(e) => setNewCourseAudience(e.target.value as Course['targetAudience'])}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                >
+                  <option value="Everyone">Audience: Everyone</option>
+                  <option value="Children">Audience: Children</option>
+                  <option value="Adults">Audience: Adults</option>
+                  <option value="Ladies">Audience: Ladies</option>
+                </select>
+                <select
+                  value={newCourseLevel}
+                  onChange={(e) => setNewCourseLevel(e.target.value as Course['level'])}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                >
+                  <option value="All Levels">Level: All Levels</option>
+                  <option value="Beginner">Level: Beginner</option>
+                  <option value="Intermediate">Level: Intermediate</option>
+                  <option value="Advanced">Level: Advanced</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Duration (e.g. 6 Months)"
+                  value={newCourseDuration}
+                  onChange={(e) => setNewCourseDuration(e.target.value)}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Fee PKR"
+                  value={newCourseFeePKR}
+                  onChange={(e) => setNewCourseFeePKR(Number(e.target.value))}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Fee USD"
+                  value={newCourseFeeUSD}
+                  onChange={(e) => setNewCourseFeeUSD(Number(e.target.value))}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <input
+                  type="text"
+                  placeholder="Custom Badge (e.g. Most Popular)"
+                  value={newCourseBadge}
+                  onChange={(e) => setNewCourseBadge(e.target.value)}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <select
+                  value={COURSE_IMAGE_PRESETS.some((p) => p.value === newCourseImage) ? newCourseImage : 'custom'}
+                  onChange={(e) => {
+                    if (e.target.value !== 'custom') setNewCourseImage(e.target.value);
+                  }}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                >
+                  {COURSE_IMAGE_PRESETS.map((preset) => (
+                    <option key={preset.value} value={preset.value}>
+                      Image: {preset.label}
+                    </option>
+                  ))}
+                  <option value="custom">Custom Image URL</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Image Path or URL"
+                  value={newCourseImage}
+                  onChange={(e) => setNewCourseImage(e.target.value)}
+                  className="sm:col-span-2 bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <textarea
+                  rows={2}
+                  placeholder="Course Description..."
+                  value={newCourseDesc}
+                  onChange={(e) => setNewCourseDesc(e.target.value)}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Key Features (one per line)"
+                  value={newCourseFeatures}
+                  onChange={(e) => setNewCourseFeatures(e.target.value)}
+                  className="bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="bg-amber-500 hover:bg-amber-400 text-red-950 font-bold rounded-xl px-5 py-2 flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Custom Course</span>
+                </button>
+              </div>
             </form>
+
+            {/* Full Course Editor Modal/Drawer */}
+            {editingCourseDraft && (
+              <div className="bg-red-950 border-2 border-amber-400/70 rounded-2xl p-5 space-y-4 shadow-2xl">
+                <div className="flex items-center justify-between border-b border-red-800 pb-3">
+                  <div>
+                    <h3 className="text-base font-serif font-bold text-amber-300 flex items-center gap-2">
+                      <Edit3 className="w-4 h-4" />
+                      <span>Customize Course: {editingCourseDraft.course.title}</span>
+                    </h3>
+                    <p className="text-[11px] text-red-300">
+                      Modify title, Urdu/Arabic labels, tuition, badge, image, description, syllabus, or visibility.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingCourseDraft(null)}
+                    className="p-1.5 rounded-lg bg-red-900 hover:bg-red-800 text-red-200"
+                    title="Close editor"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Course Title *</label>
+                    <input
+                      type="text"
+                      value={editingCourseDraft.course.title}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, title: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Urdu Title (Optional)</label>
+                    <input
+                      type="text"
+                      value={editingCourseDraft.course.titleUrdu || ''}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, titleUrdu: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Arabic Title (Optional)</label>
+                    <input
+                      type="text"
+                      value={editingCourseDraft.course.titleArabic || ''}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, titleArabic: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Category</label>
+                    <select
+                      value={editingCourseDraft.course.category}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: {
+                            ...editingCourseDraft.course,
+                            category: e.target.value as Course['category'],
+                          },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    >
+                      <option value="qaida">Qaida</option>
+                      <option value="tajweed">Tajweed</option>
+                      <option value="hifz">Hifz</option>
+                      <option value="translation">Translation</option>
+                      <option value="ladies">Ladies</option>
+                      <option value="kids">Kids</option>
+                      <option value="arabic">Arabic</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Target Audience</label>
+                    <select
+                      value={editingCourseDraft.course.targetAudience}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: {
+                            ...editingCourseDraft.course,
+                            targetAudience: e.target.value as Course['targetAudience'],
+                          },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    >
+                      <option value="Everyone">Everyone</option>
+                      <option value="Children">Children</option>
+                      <option value="Adults">Adults</option>
+                      <option value="Ladies">Ladies</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Difficulty Level</label>
+                    <select
+                      value={editingCourseDraft.course.level}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: {
+                            ...editingCourseDraft.course,
+                            level: e.target.value as Course['level'],
+                          },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    >
+                      <option value="All Levels">All Levels</option>
+                      <option value="Beginner">Beginner</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Advanced">Advanced</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Duration</label>
+                    <input
+                      type="text"
+                      value={editingCourseDraft.course.duration}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, duration: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Monthly Fee (PKR)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingCourseDraft.course.feePKR}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, feePKR: Number(e.target.value) },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-emerald-300 rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Monthly Fee (USD)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={editingCourseDraft.course.feeUSD}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, feeUSD: Number(e.target.value) },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-amber-200 rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Custom Badge (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Recommended, Ramadan Special"
+                      value={editingCourseDraft.course.customBadge || ''}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, customBadge: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Course Image Preset</label>
+                    <select
+                      value={
+                        COURSE_IMAGE_PRESETS.some((p) => p.value === editingCourseDraft.course.image)
+                          ? editingCourseDraft.course.image
+                          : 'custom'
+                      }
+                      onChange={(e) => {
+                        if (e.target.value !== 'custom') {
+                          setEditingCourseDraft({
+                            ...editingCourseDraft,
+                            course: { ...editingCourseDraft.course, image: e.target.value },
+                          });
+                        }
+                      }}
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    >
+                      {COURSE_IMAGE_PRESETS.map((preset) => (
+                        <option key={preset.value} value={preset.value}>
+                          {preset.label}
+                        </option>
+                      ))}
+                      <option value="custom">Custom URL</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Image URL</label>
+                    <input
+                      type="text"
+                      value={editingCourseDraft.course.image}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, image: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Description</label>
+                    <textarea
+                      rows={4}
+                      value={editingCourseDraft.course.description}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, description: e.target.value },
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Features (one per line)</label>
+                    <textarea
+                      rows={4}
+                      value={editingCourseDraft.featuresText}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          featuresText: e.target.value,
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-amber-300 font-bold mb-1">Syllabus Topics (one per line)</label>
+                    <textarea
+                      rows={4}
+                      value={editingCourseDraft.syllabusText}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          syllabusText: e.target.value,
+                        })
+                      }
+                      className="w-full bg-red-900 border border-red-700 text-white rounded-xl px-3 py-2"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-red-800">
+                  <label className="flex items-center gap-2 text-xs text-amber-200 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingCourseDraft.course.isVisible !== false}
+                      onChange={(e) =>
+                        setEditingCourseDraft({
+                          ...editingCourseDraft,
+                          course: { ...editingCourseDraft.course, isVisible: e.target.checked },
+                        })
+                      }
+                      className="rounded border-red-700 bg-red-900 text-amber-500"
+                    />
+                    <span>Show this course publicly on website</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingCourseDraft(null)}
+                      className="px-4 py-2 rounded-xl bg-red-900 hover:bg-red-800 text-red-200 text-xs font-bold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const c = editingCourseDraft.course;
+                        if (!c.title.trim()) {
+                          showToast('Course title is required.', 'error');
+                          return;
+                        }
+                        const features = editingCourseDraft.featuresText
+                          .split('\n')
+                          .map((line) => line.trim())
+                          .filter(Boolean);
+                        const syllabus = editingCourseDraft.syllabusText
+                          .split('\n')
+                          .map((line) => line.trim())
+                          .filter(Boolean);
+                        const ok = await updateCourse(c.id, {
+                          title: c.title.trim(),
+                          titleUrdu: c.titleUrdu?.trim() || undefined,
+                          titleArabic: c.titleArabic?.trim() || undefined,
+                          category: c.category,
+                          level: c.level,
+                          targetAudience: c.targetAudience,
+                          duration: c.duration.trim() || '6 Months',
+                          feePKR: Number(c.feePKR) || 19600,
+                          feeUSD: Number(c.feeUSD) || 70,
+                          customBadge: c.customBadge?.trim() || undefined,
+                          image: c.image.trim() || '/images/quran-study-hero.jpg',
+                          description: c.description.trim(),
+                          features,
+                          syllabus,
+                          isVisible: c.isVisible !== false,
+                        });
+                        if (ok) {
+                          setEditingCourseDraft(null);
+                          showToast(`Saved all customizations for "${c.title}".`, 'success');
+                        } else {
+                          showToast('Failed to save course changes.', 'error');
+                        }
+                      }}
+                      className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Course Changes</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-red-950 text-amber-300 uppercase border-b border-red-800">
                   <tr>
+                    <th className="p-3">Order</th>
                     <th className="p-3">Course Title</th>
-                    <th className="p-3">Category</th>
+                    <th className="p-3">Category / Audience</th>
                     <th className="p-3">Duration</th>
                     <th className="p-3">Monthly Fee (PKR)</th>
                     <th className="p-3">Monthly Fee (USD)</th>
+                    <th className="p-3">Visibility</th>
                     <th className="p-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-red-800/80">
-                  {courses.map((course) => (
-                    <tr key={course.id} className="hover:bg-red-900/80">
-                      <td className="p-3 font-bold text-white">{course.title}</td>
-                      <td className="p-3 capitalize text-amber-300">{course.category}</td>
-                      <td className="p-3 text-red-200">{course.duration}</td>
-                      <td className="p-3 font-mono text-emerald-400">
-                        <input
-                          type="number"
-                          defaultValue={course.feePKR}
-                          onBlur={async (e) => {
-                            const val = Number(e.target.value);
-                            if (val > 0 && val !== course.feePKR) {
-                              await updateCourse(course.id, { feePKR: val });
-                              showToast(`Updated PKR fee for ${course.title}.`, 'success');
-                            }
-                          }}
-                          className="w-24 bg-red-950 border border-red-700 text-emerald-300 rounded px-2 py-1 text-xs"
-                        />
-                      </td>
-                      <td className="p-3 font-mono text-amber-200">${course.feeUSD}</td>
-                      <td className="p-3">
-                        <button
-                          onClick={() =>
-                            setPendingDelete({
-                              title: 'Delete Course',
-                              message: `Permanently delete "${course.title}" from the course catalog?`,
-                              onConfirm: async () => {
-                                await deleteCourse(course.id);
-                                showToast('Course deleted.', 'success');
-                              },
-                            })
-                          }
-                          className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
-                          title="Delete course"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {orderedCourses.map((course, idx) => {
+                    const isVisible = course.isVisible !== false;
+                    return (
+                      <tr
+                        key={course.id}
+                        className={`hover:bg-red-900/80 ${!isVisible ? 'opacity-65 bg-red-950/60' : ''}`}
+                      >
+                        <td className="p-3">
+                          <div className="flex items-center gap-1">
+                            <span className="font-mono text-amber-300 w-5">#{idx + 1}</span>
+                            <button
+                              type="button"
+                              disabled={idx === 0 || isReorderingCourses}
+                              onClick={() => handleMoveCourse(idx, -1)}
+                              className="p-1 rounded bg-red-950 hover:bg-red-800 text-amber-200 disabled:opacity-30"
+                              title="Move Up"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === orderedCourses.length - 1 || isReorderingCourses}
+                              onClick={() => handleMoveCourse(idx, 1)}
+                              className="p-1 rounded bg-red-950 hover:bg-red-800 text-amber-200 disabled:opacity-30"
+                              title="Move Down"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
+                            <span>{course.title}</span>
+                            {course.customBadge && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                                {course.customBadge}
+                              </span>
+                            )}
+                          </div>
+                          {course.titleUrdu && (
+                            <div className="text-[11px] text-amber-200/80 mt-0.5">{course.titleUrdu}</div>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <div className="capitalize text-amber-300 font-semibold">{course.category}</div>
+                          <div className="text-[11px] text-red-200">
+                            {course.targetAudience} • {course.level}
+                          </div>
+                        </td>
+                        <td className="p-3 text-red-200">{course.duration}</td>
+                        <td className="p-3 font-mono text-emerald-400">
+                          <input
+                            type="number"
+                            defaultValue={course.feePKR}
+                            key={`pkr-${course.id}-${course.feePKR}`}
+                            onBlur={async (e) => {
+                              const val = Number(e.target.value);
+                              if (val > 0 && val !== course.feePKR) {
+                                await updateCourse(course.id, { feePKR: val });
+                                showToast(`Updated PKR fee for ${course.title}.`, 'success');
+                              }
+                            }}
+                            className="w-24 bg-red-950 border border-red-700 text-emerald-300 rounded px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="p-3 font-mono text-amber-200">
+                          <input
+                            type="number"
+                            defaultValue={course.feeUSD}
+                            key={`usd-${course.id}-${course.feeUSD}`}
+                            onBlur={async (e) => {
+                              const val = Number(e.target.value);
+                              if (val > 0 && val !== course.feeUSD) {
+                                await updateCourse(course.id, { feeUSD: val });
+                                showToast(`Updated USD fee for ${course.title}.`, 'success');
+                              }
+                            }}
+                            className="w-20 bg-red-950 border border-red-700 text-amber-200 rounded px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="p-3">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextVisible = !isVisible;
+                              const ok = await updateCourse(course.id, { isVisible: nextVisible });
+                              showToast(
+                                ok
+                                  ? `${course.title} is now ${nextVisible ? 'visible' : 'hidden'} on website.`
+                                  : 'Failed to update visibility.',
+                                ok ? 'success' : 'error'
+                              );
+                            }}
+                            className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 text-[11px] border ${
+                              isVisible
+                                ? 'bg-emerald-900/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900'
+                                : 'bg-red-950 border-red-700 text-red-300 hover:bg-red-900'
+                            }`}
+                            title={isVisible ? 'Click to hide on website' : 'Click to show on website'}
+                          >
+                            {isVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                            <span>{isVisible ? 'Visible' : 'Hidden'}</span>
+                          </button>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingCourseDraft({
+                                  course: { ...course },
+                                  featuresText: (course.features || []).join('\n'),
+                                  syllabusText: (course.syllabus || []).join('\n'),
+                                })
+                              }
+                              className="bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 px-2 py-1 rounded flex items-center gap-1 font-bold"
+                              title="Edit all details"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const ok = await addCourse({
+                                  ...course,
+                                  id: `c-${Date.now().toString().slice(-6)}`,
+                                  title: `${course.title} (Copy)`,
+                                  displayOrder: orderedCourses.length,
+                                });
+                                showToast(
+                                  ok ? `Duplicated "${course.title}".` : 'Failed to duplicate course.',
+                                  ok ? 'success' : 'error'
+                                );
+                              }}
+                              className="bg-red-950 hover:bg-red-800 border border-red-700 text-amber-200 p-1 rounded"
+                              title="Duplicate course"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingDelete({
+                                  title: 'Delete Course',
+                                  message: `Permanently delete "${course.title}" from the course catalog?`,
+                                  onConfirm: async () => {
+                                    await deleteCourse(course.id);
+                                    showToast('Course deleted.', 'success');
+                                  },
+                                })
+                              }
+                              className="bg-red-800 hover:bg-red-700 text-red-200 p-1 rounded"
+                              title="Delete course"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
