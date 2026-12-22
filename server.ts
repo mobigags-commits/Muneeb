@@ -1321,7 +1321,7 @@ async function startServer() {
 
   // Google AdSense ads.txt Dedicated Endpoint
   app.get('/ads.txt', (_req, res) => {
-    const pubId = process.env.VITE_GOOGLE_ADSENSE_PUB_ID || 'pub-XXXXXXXXXXXXXXXX';
+    const pubId = process.env.VITE_GOOGLE_ADSENSE_PUB_ID || 'pub-7550936944889241';
     const sanitizedPub = pubId.replace(/^ca-/, '');
     const adsTxtContent = [
       '# ads.txt - Google AdSense Authorized Digital Sellers',

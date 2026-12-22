@@ -1,6 +1,6 @@
 import { GoogleEcosystemWebsite } from '../types';
 
-export const DEFAULT_PUBLISHER_ID = 'ca-pub-9842103857192841';
+export const DEFAULT_PUBLISHER_ID = 'ca-pub-7550936944889241';
 export const DEFAULT_GOOGLE_ADS_ID = 'AW-11482910482';
 
 export const generateAdsTxtContent = (publisherId: string): string => {

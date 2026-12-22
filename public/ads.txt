@@ -9,4 +9,4 @@
 # Field 3: Type of Account / Relationship (DIRECT or RESELLER)
 # Field 4: Certification Authority ID (f08c47fec0942fa0 for Google AdSense)
 
-google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+google.com, pub-7550936944889241, DIRECT, f08c47fec0942fa0
