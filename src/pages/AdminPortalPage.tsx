@@ -46,10 +46,12 @@ import {
   EyeOff,
   Copy,
   RotateCcw,
+  Archive,
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
 import { Course } from '../types';
 import { AcademyLogo } from '../components/AcademyLogo';
+import { BackupManagerPanel } from '../components/BackupManagerPanel';
 import { ConfirmDialog, ToastBanner, ToastMessage } from '../components/ToastConfirm';
 import { buildWhatsAppUrl } from '../utils/externalLinks';
 import { getAdminStatus } from '../utils/apiClient';
@@ -164,6 +166,7 @@ export const AdminPortalPage: React.FC = () => {
     | 'ads'
     | 'zt'
     | 'matrimonial'
+    | 'backups'
   >('overview');
 
   // Admin Login & Setup State
@@ -826,7 +829,19 @@ export const AdminPortalPage: React.FC = () => {
               activeTab === 'settings' ? 'bg-amber-500 text-red-950 shadow-lg' : 'bg-red-900/60 text-red-200 hover:bg-red-900'
             }`}
           >
-            Site Settings & CMS
+            Site Settings &amp; CMS
+          </button>
+
+          <button
+            onClick={() => { setActiveTab('backups'); setSearchQuery(''); setStatusFilter('all'); }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'backups'
+                ? 'bg-emerald-500 text-red-950 shadow-lg'
+                : 'bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 hover:bg-emerald-900'
+            }`}
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>Backup &amp; Restore</span>
           </button>
 
           <button
@@ -1031,6 +1046,28 @@ export const AdminPortalPage: React.FC = () => {
                   <span>7h teaching + 1h break</span>
                   <span className="text-emerald-400">24/7 PKT</span>
                 </div>
+              </div>
+
+              {/* Card 9: Full Website Backup System */}
+              <div
+                onClick={() => setActiveTab('backups')}
+                className="bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/50 rounded-2xl p-5 space-y-2 cursor-pointer transition shadow sm:col-span-2 lg:col-span-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Archive className="w-5 h-5 text-emerald-400" />
+                    <span className="text-sm font-serif font-bold text-amber-200">
+                      Complete Website Backup &amp; Restore System (مکمل بیک اپ سسٹم)
+                    </span>
+                  </div>
+                  <span className="text-xs font-bold text-emerald-300 flex items-center gap-1">
+                    <span>Open Backup Manager</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+                <p className="text-[11px] text-red-100/90">
+                  Create snapshots, download full JSON or CSV backups, upload &amp; restore all 20 website modules with automatic daily backups &amp; SHA-256 verification.
+                </p>
               </div>
             </div>
           </div>
@@ -3245,6 +3282,13 @@ export const AdminPortalPage: React.FC = () => {
               </table>
             </div>
           </div>
+        )}
+
+        {/* ------------------------------------------------------------------- */}
+        {/* TAB 15: COMPLETE BACKUP & RESTORE SYSTEM */}
+        {/* ------------------------------------------------------------------- */}
+        {activeTab === 'backups' && (
+          <BackupManagerPanel showToast={showToast} exportCSV={handleExport} />
         )}
       </div>
 

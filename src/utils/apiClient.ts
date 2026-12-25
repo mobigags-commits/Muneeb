@@ -17,6 +17,9 @@ import {
   ZTProduct,
   WalletTransaction,
   AdminSession,
+  BackupClientPreferences,
+  BackupMetadata,
+  BackupStats,
 } from '../types';
 
 const API_BASE = '/api';
@@ -606,3 +609,223 @@ export async function adminVerifySession(token: string): Promise<boolean> {
     return false;
   }
 }
+
+// =========================================================================
+// COMPLETE WEBSITE BACKUP & RESTORE API CLIENT
+// =========================================================================
+
+export async function fetchBackups(): Promise<{
+  success: boolean;
+  backups: BackupMetadata[];
+  stats: BackupStats | null;
+  error?: string;
+}> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return { success: true, backups: json.backups || [], stats: json.stats || null };
+    }
+    return { success: false, backups: [], stats: null, error: json.error || 'Could not load backups.' };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      backups: [],
+      stats: null,
+      error: err instanceof Error ? err.message : 'Network error loading backups.',
+    };
+  }
+}
+
+export async function createCloudBackup(
+  label?: string,
+  clientPreferences?: BackupClientPreferences
+): Promise<{ success: boolean; backup?: BackupMetadata; stats?: BackupStats; error?: string }> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ label, clientPreferences }),
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return { success: true, backup: json.backup, stats: json.stats };
+    }
+    return { success: false, error: json.error || 'Failed to create backup.' };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Network error creating backup.' };
+  }
+}
+
+export async function downloadCloudBackupFile(
+  backupId: string
+): Promise<{ success: boolean; filename?: string; error?: string }> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups/${encodeURIComponent(backupId)}/download`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      return { success: false, error: `Download failed (HTTP ${res.status})` };
+    }
+    const blob = await res.blob();
+    const filename = `${backupId}.json`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    return { success: true, filename };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Download failed.' };
+  }
+}
+
+export async function downloadLiveFullBackupFile(
+  label?: string,
+  clientPreferences?: BackupClientPreferences
+): Promise<{ success: boolean; filename?: string; error?: string }> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups/export-live`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ label, clientPreferences }),
+    });
+    if (!res.ok) {
+      return { success: false, error: `Export failed (HTTP ${res.status})` };
+    }
+    const contentDisp = res.headers.get('Content-Disposition') || '';
+    const match = contentDisp.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `shaheen-full-backup-${new Date().toISOString().split('T')[0]}.json`;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    return { success: true, filename };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Export failed.' };
+  }
+}
+
+export async function restoreCloudBackup(backupId: string): Promise<{
+  success: boolean;
+  restored?: BackupMetadata;
+  safetyBackup?: BackupMetadata;
+  data?: AcademyDataPayload;
+  clientPreferences?: BackupClientPreferences;
+  stats?: BackupStats;
+  error?: string;
+}> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups/${encodeURIComponent(backupId)}/restore`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return {
+        success: true,
+        restored: json.restored,
+        safetyBackup: json.safetyBackup,
+        data: json.data,
+        clientPreferences: json.clientPreferences,
+        stats: json.stats,
+      };
+    }
+    return { success: false, error: json.error || 'Restore failed.' };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Network error restoring backup.' };
+  }
+}
+
+export async function importCloudBackup(
+  payload: unknown,
+  mode: 'save' | 'restore',
+  label?: string
+): Promise<{
+  success: boolean;
+  backup?: BackupMetadata;
+  restored?: BackupMetadata;
+  safetyBackup?: BackupMetadata;
+  data?: AcademyDataPayload;
+  clientPreferences?: BackupClientPreferences;
+  stats?: BackupStats;
+  error?: string;
+}> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups/import`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ payload, mode, label }),
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return {
+        success: true,
+        backup: json.backup,
+        restored: json.restored,
+        safetyBackup: json.safetyBackup,
+        data: json.data,
+        clientPreferences: json.clientPreferences,
+        stats: json.stats,
+      };
+    }
+    return { success: false, error: json.error || 'Import failed.' };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Network error importing backup.' };
+  }
+}
+
+export async function deleteCloudBackup(
+  backupId: string
+): Promise<{ success: boolean; stats?: BackupStats; error?: string }> {
+  try {
+    const token = getStoredAdminToken();
+    const res = await fetch(`${API_BASE}/backups/${encodeURIComponent(backupId)}`, {
+      method: 'DELETE',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return { success: true, stats: json.stats };
+    }
+    return { success: false, error: json.error || 'Failed to delete backup.' };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Network error deleting backup.' };
+  }
+}
+

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import {
   initialAnnouncements,
   initialBlogPosts,
@@ -20,6 +21,12 @@ import {
 } from '../src/data/initialData';
 import {
   AcademyDataPayload,
+  BackupClientPreferences,
+  BackupCounts,
+  BackupEnvelope,
+  BackupMetadata,
+  BackupStats,
+  BackupType,
   Course,
   PaymentReceipt,
   SiteSettings,
@@ -42,12 +49,20 @@ import {
   WalletTransaction,
 } from '../src/types';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
+const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'database.json');
+const BACKUP_DIR = path.resolve(DATA_DIR, 'backups');
+const MAX_BACKUP_RETENTION = 30;
+const AUTO_BACKUP_INTERVAL_HOURS = 24;
+const SAFE_BACKUP_ID_REGEX = /^backup-[a-zA-Z0-9._-]{4,80}$/;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-// Ensure data directory exists
+// Ensure data & backup directories exist
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+if (!fs.existsSync(BACKUP_DIR)) {
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
 }
 
 function getDefaultData(): AcademyDataPayload {
@@ -274,6 +289,12 @@ export function reorderCourses(orderedIds: string[]): Course[] {
 
 export function resetCoursesToDefault(): Course[] {
   const db = getDatabase();
+  // Take safety snapshot before resetting catalog
+  createBackup({
+    label: 'Auto safety backup before resetting courses',
+    type: 'pre-reset',
+    createdBy: 'system',
+  });
   db.courses = initialCourses.map((c, idx) => ({
     ...c,
     isVisible: true,
@@ -635,7 +656,497 @@ export function deleteDonation(id: string): boolean {
 }
 
 export function resetDatabaseToDefaults(): AcademyDataPayload {
+  // Always keep a safety backup before resetting database
+  createBackup({
+    label: 'Auto safety backup before database reset',
+    type: 'pre-reset',
+    createdBy: 'system',
+  });
   const initial = getDefaultData();
   saveDatabase(initial);
   return initial;
 }
+
+// =========================================================================
+// COMPLETE BACKUP & RESTORE SYSTEM (ALL 20 MODULES + CLIENT PREFERENCES)
+// =========================================================================
+
+function ensureBackupDir(): void {
+  if (!fs.existsSync(BACKUP_DIR)) {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  }
+}
+
+function sanitizeBackupId(rawId: string): string | null {
+  if (typeof rawId !== 'string') return null;
+  const trimmed = rawId.trim().replace(/\.json$/i, '');
+  if (!SAFE_BACKUP_ID_REGEX.test(trimmed)) return null;
+  if (trimmed.includes('..') || trimmed.includes('/') || trimmed.includes('\\')) return null;
+  return trimmed;
+}
+
+function resolveBackupFilePath(backupId: string): string | null {
+  const safeId = sanitizeBackupId(backupId);
+  if (!safeId) return null;
+  const resolved = path.resolve(BACKUP_DIR, `${safeId}.json`);
+  if (!resolved.startsWith(BACKUP_DIR + path.sep)) return null;
+  return resolved;
+}
+
+function stripDangerousKeys<T>(input: T): T {
+  if (Array.isArray(input)) {
+    return input.map((item) => stripDangerousKeys(item)) as unknown as T;
+  }
+  if (input && typeof input === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(input as Record<string, unknown>)) {
+      if (DANGEROUS_KEYS.has(key)) continue;
+      clean[key] = stripDangerousKeys(val);
+    }
+    return clean as T;
+  }
+  return input;
+}
+
+function sanitizeClientPreferences(prefs: unknown): BackupClientPreferences | undefined {
+  if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) return undefined;
+  const raw = stripDangerousKeys(prefs as Record<string, unknown>);
+  const safe: BackupClientPreferences = {};
+  if (raw.theme === 'dark' || raw.theme === 'light') safe.theme = raw.theme;
+  if (raw.language === 'en' || raw.language === 'ur' || raw.language === 'ar') safe.language = raw.language;
+  if (typeof raw.cookieConsent === 'string' && raw.cookieConsent.length <= 40) {
+    safe.cookieConsent = raw.cookieConsent;
+  }
+  if (typeof raw.appFeePaid === 'boolean') safe.appFeePaid = raw.appFeePaid;
+  if (raw.customCoursePlan && typeof raw.customCoursePlan === 'object' && !Array.isArray(raw.customCoursePlan)) {
+    const plan = raw.customCoursePlan as Record<string, unknown>;
+    safe.customCoursePlan = {
+      courseIds: Array.isArray(plan.courseIds)
+        ? plan.courseIds.filter((id): id is string => typeof id === 'string').slice(0, 50)
+        : [],
+      preferredShift: typeof plan.preferredShift === 'string' ? plan.preferredShift.slice(0, 120) : '',
+      customNotes: typeof plan.customNotes === 'string' ? plan.customNotes.slice(0, 1000) : '',
+    };
+  }
+  if (raw.securityPrefs && typeof raw.securityPrefs === 'object' && !Array.isArray(raw.securityPrefs)) {
+    const sp = raw.securityPrefs as Record<string, unknown>;
+    safe.securityPrefs = {
+      twoFactorEnabled: Boolean(sp.twoFactorEnabled),
+      localLockConfigured: Boolean(sp.localLockConfigured),
+      updatedAt: typeof sp.updatedAt === 'string' ? sp.updatedAt.slice(0, 50) : undefined,
+    };
+  }
+  return Object.keys(safe).length > 0 ? safe : undefined;
+}
+
+export function computeCounts(data: AcademyDataPayload): { counts: BackupCounts; totalRecords: number } {
+  const counts: BackupCounts = {
+    courses: Array.isArray(data.courses) ? data.courses.length : 0,
+    teachers: Array.isArray(data.teachers) ? data.teachers.length : 0,
+    branches: Array.isArray(data.branches) ? data.branches.length : 0,
+    students: Array.isArray(data.students) ? data.students.length : 0,
+    payments: Array.isArray(data.payments) ? data.payments.length : 0,
+    announcements: Array.isArray(data.announcements) ? data.announcements.length : 0,
+    blogPosts: Array.isArray(data.blogPosts) ? data.blogPosts.length : 0,
+    certificates: Array.isArray(data.certificates) ? data.certificates.length : 0,
+    ztProducts: Array.isArray(data.ztProducts) ? data.ztProducts.length : 0,
+    matrimonialProfiles: Array.isArray(data.matrimonialProfiles) ? data.matrimonialProfiles.length : 0,
+    adCampaigns: Array.isArray(data.adCampaigns) ? data.adCampaigns.length : 0,
+    referrals: Array.isArray(data.referrals) ? data.referrals.length : 0,
+    affiliatePartners: Array.isArray(data.affiliatePartners) ? data.affiliatePartners.length : 0,
+    socialAccounts: Array.isArray(data.socialAccounts) ? data.socialAccounts.length : 0,
+    applications: Array.isArray(data.applications) ? data.applications.length : 0,
+    contactMessages: Array.isArray(data.contactMessages) ? data.contactMessages.length : 0,
+    donations: Array.isArray(data.donations) ? data.donations.length : 0,
+    subscribers: Array.isArray(data.subscribers) ? data.subscribers.length : 0,
+    walletTransactions: Array.isArray(data.walletTransactions) ? data.walletTransactions.length : 0,
+  };
+  const totalRecords = Object.values(counts).reduce((acc, n) => acc + n, 0);
+  return { counts, totalRecords };
+}
+
+function computeDataChecksum(data: AcademyDataPayload): string {
+  return crypto.createHash('sha256').update(JSON.stringify(data), 'utf-8').digest('hex');
+}
+
+function generateBackupId(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}-${pad(
+    now.getUTCHours()
+  )}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`;
+  const rand = crypto.randomBytes(3).toString('hex');
+  return `backup-${stamp}-${rand}`;
+}
+
+function normalizeAcademyPayload(candidate: unknown): AcademyDataPayload | null {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
+  const cleaned = stripDangerousKeys(candidate as Record<string, unknown>);
+  const defaults = getDefaultData();
+
+  const mustBeObject = cleaned.siteSettings === undefined || (cleaned.siteSettings && typeof cleaned.siteSettings === 'object' && !Array.isArray(cleaned.siteSettings));
+  if (!mustBeObject) return null;
+
+  const arrayKeys: (keyof AcademyDataPayload)[] = [
+    'courses',
+    'teachers',
+    'branches',
+    'students',
+    'payments',
+    'announcements',
+    'blogPosts',
+    'certificates',
+    'ztProducts',
+    'matrimonialProfiles',
+    'adCampaigns',
+    'referrals',
+    'affiliatePartners',
+    'socialAccounts',
+    'applications',
+    'contactMessages',
+    'donations',
+    'subscribers',
+    'walletTransactions',
+  ];
+
+  let recognizedModules = cleaned.siteSettings ? 1 : 0;
+  for (const key of arrayKeys) {
+    if (cleaned[key] !== undefined) {
+      if (!Array.isArray(cleaned[key])) return null;
+      recognizedModules++;
+    }
+  }
+  if (recognizedModules === 0) return null;
+
+  const merged: AcademyDataPayload = {
+    siteSettings: {
+      ...defaults.siteSettings,
+      ...((cleaned.siteSettings as Partial<SiteSettings>) || {}),
+    },
+    courses: (cleaned.courses as Course[]) ?? defaults.courses,
+    teachers: (cleaned.teachers as Teacher[]) ?? defaults.teachers,
+    branches: (cleaned.branches as Branch[]) ?? defaults.branches,
+    students: (cleaned.students as StudentRecord[]) ?? defaults.students,
+    payments: (cleaned.payments as PaymentReceipt[]) ?? defaults.payments,
+    announcements: (cleaned.announcements as Announcement[]) ?? defaults.announcements,
+    blogPosts: (cleaned.blogPosts as BlogPost[]) ?? defaults.blogPosts,
+    certificates: (cleaned.certificates as CertificateRecord[]) ?? defaults.certificates,
+    ztProducts: (cleaned.ztProducts as ZTProduct[]) ?? defaults.ztProducts,
+    matrimonialProfiles: (cleaned.matrimonialProfiles as MatrimonialProfile[]) ?? defaults.matrimonialProfiles,
+    adCampaigns: (cleaned.adCampaigns as AdCampaign[]) ?? defaults.adCampaigns,
+    referrals: (cleaned.referrals as ReferralRecord[]) ?? defaults.referrals,
+    affiliatePartners: (cleaned.affiliatePartners as AffiliatePartner[]) ?? defaults.affiliatePartners,
+    socialAccounts: (cleaned.socialAccounts as SocialAccount[]) ?? defaults.socialAccounts,
+    applications: (cleaned.applications as TeacherApplication[]) ?? defaults.applications,
+    contactMessages: (cleaned.contactMessages as ContactMessage[]) ?? defaults.contactMessages,
+    donations: (cleaned.donations as DonationRecord[]) ?? defaults.donations,
+    subscribers: (cleaned.subscribers as NewsletterSubscriber[]) ?? defaults.subscribers,
+    walletTransactions: (cleaned.walletTransactions as WalletTransaction[]) ?? defaults.walletTransactions,
+    lastUpdated: new Date().toISOString(),
+  };
+
+  return merged;
+}
+
+export function buildLiveBackupEnvelope(options?: {
+  label?: string;
+  type?: BackupType;
+  createdBy?: string;
+  clientPreferences?: unknown;
+  backupId?: string;
+}): BackupEnvelope {
+  const rawDb = getDatabase();
+  const dataSnapshot: AcademyDataPayload = JSON.parse(JSON.stringify(rawDb));
+  const { counts, totalRecords } = computeCounts(dataSnapshot);
+  const checksum = computeDataChecksum(dataSnapshot);
+  const type: BackupType = options?.type || 'manual';
+  const label = (options?.label || '').trim().slice(0, 120) || (
+    type === 'auto'
+      ? 'Automatic Daily Backup'
+      : type === 'pre-restore'
+      ? 'Automatic Safety Backup (Before Restore)'
+      : type === 'pre-reset'
+      ? 'Automatic Safety Backup (Before Reset)'
+      : 'Full Manual Backup'
+  );
+  const clientPreferences = sanitizeClientPreferences(options?.clientPreferences);
+
+  return {
+    format: 'shaheen-al-zaitoon-full-backup',
+    version: '2.0',
+    backupId: options?.backupId || generateBackupId(),
+    label,
+    type,
+    createdAt: new Date().toISOString(),
+    createdBy: (options?.createdBy || 'admin').slice(0, 120),
+    checksum,
+    counts,
+    totalRecords,
+    data: dataSnapshot,
+    ...(clientPreferences ? { clientPreferences } : {}),
+  };
+}
+
+function envelopeToMetadata(envelope: BackupEnvelope, sizeBytes: number, checksumVerified?: boolean): BackupMetadata {
+  return {
+    id: envelope.backupId,
+    filename: `${envelope.backupId}.json`,
+    label: envelope.label || 'Website Backup',
+    type: envelope.type || 'manual',
+    version: envelope.version || '2.0',
+    createdAt: envelope.createdAt,
+    createdBy: envelope.createdBy || 'admin',
+    checksum: envelope.checksum,
+    checksumVerified,
+    sizeBytes,
+    totalRecords: envelope.totalRecords,
+    counts: envelope.counts,
+    hasClientPreferences: Boolean(envelope.clientPreferences && Object.keys(envelope.clientPreferences).length > 0),
+  };
+}
+
+function enforceBackupRetention(): void {
+  const all = listBackups();
+  if (all.length <= MAX_BACKUP_RETENTION) return;
+  // Delete oldest backups beyond retention cap
+  const toRemove = all.slice(MAX_BACKUP_RETENTION);
+  for (const item of toRemove) {
+    const filePath = resolveBackupFilePath(item.id);
+    if (filePath && fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+  }
+}
+
+export function createBackup(options?: {
+  label?: string;
+  type?: BackupType;
+  createdBy?: string;
+  clientPreferences?: unknown;
+}): BackupMetadata {
+  ensureBackupDir();
+  const envelope = buildLiveBackupEnvelope(options);
+  const filePath = resolveBackupFilePath(envelope.backupId);
+  if (!filePath) {
+    throw new Error('Failed to generate safe backup path.');
+  }
+  const serialized = JSON.stringify(envelope, null, 2);
+  const tempPath = `${filePath}.tmp.${Date.now()}`;
+  fs.writeFileSync(tempPath, serialized, { encoding: 'utf-8', mode: 0o600 });
+  fs.renameSync(tempPath, filePath);
+  const stat = fs.statSync(filePath);
+  enforceBackupRetention();
+  return envelopeToMetadata(envelope, stat.size, true);
+}
+
+export function listBackups(): BackupMetadata[] {
+  ensureBackupDir();
+  const files = fs.readdirSync(BACKUP_DIR).filter((name) => name.endsWith('.json') && SAFE_BACKUP_ID_REGEX.test(name.replace(/\.json$/i, '')));
+  const results: BackupMetadata[] = [];
+
+  for (const filename of files) {
+    const filePath = resolveBackupFilePath(filename);
+    if (!filePath) continue;
+    try {
+      const stat = fs.statSync(filePath);
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      const parsed = JSON.parse(raw) as BackupEnvelope;
+      if (!parsed || parsed.format !== 'shaheen-al-zaitoon-full-backup' || !parsed.data) continue;
+      const computedChecksum = computeDataChecksum(parsed.data);
+      const checksumVerified = Boolean(parsed.checksum && parsed.checksum === computedChecksum);
+      results.push(envelopeToMetadata(parsed, stat.size, checksumVerified));
+    } catch {
+      // Skip unreadable or corrupted files safely
+    }
+  }
+
+  return results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export function getBackupById(backupId: string): { envelope: BackupEnvelope; meta: BackupMetadata } | null {
+  const filePath = resolveBackupFilePath(backupId);
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  try {
+    const stat = fs.statSync(filePath);
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as BackupEnvelope;
+    if (!parsed || parsed.format !== 'shaheen-al-zaitoon-full-backup' || !parsed.data) return null;
+    const computed = computeDataChecksum(parsed.data);
+    const verified = Boolean(parsed.checksum && parsed.checksum === computed);
+    return { envelope: parsed, meta: envelopeToMetadata(parsed, stat.size, verified) };
+  } catch {
+    return null;
+  }
+}
+
+export function deleteBackup(backupId: string): boolean {
+  const filePath = resolveBackupFilePath(backupId);
+  if (!filePath || !fs.existsSync(filePath)) return false;
+  try {
+    fs.unlinkSync(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function saveUploadedBackup(
+  payload: unknown,
+  options?: { label?: string; createdBy?: string }
+): { meta?: BackupMetadata; error?: string } {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { error: 'Invalid backup file: expected a JSON object.' };
+  }
+  const obj = payload as Record<string, unknown>;
+  const isEnvelope = obj.format === 'shaheen-al-zaitoon-full-backup' && obj.data && typeof obj.data === 'object';
+  const rawData = isEnvelope ? obj.data : obj;
+  const normalized = normalizeAcademyPayload(rawData);
+  if (!normalized) {
+    return { error: 'Invalid backup structure: no recognized academy data modules found.' };
+  }
+
+  if (isEnvelope && typeof obj.checksum === 'string' && obj.checksum.trim()) {
+    const rawChecksum = computeDataChecksum(stripDangerousKeys(obj.data) as AcademyDataPayload);
+    if (rawChecksum !== obj.checksum.trim()) {
+      return { error: 'Backup integrity check failed: checksum mismatch. File may be corrupted or modified.' };
+    }
+  }
+
+  ensureBackupDir();
+  const { counts, totalRecords } = computeCounts(normalized);
+  const checksum = computeDataChecksum(normalized);
+  const backupId = generateBackupId();
+  const clientPreferences = isEnvelope ? sanitizeClientPreferences(obj.clientPreferences) : undefined;
+  const envelope: BackupEnvelope = {
+    format: 'shaheen-al-zaitoon-full-backup',
+    version: '2.0',
+    backupId,
+    label: (options?.label || (isEnvelope && typeof obj.label === 'string' ? obj.label : '') || 'Uploaded Backup').trim().slice(0, 120),
+    type: 'uploaded',
+    createdAt: new Date().toISOString(),
+    createdBy: (options?.createdBy || 'admin').slice(0, 120),
+    checksum,
+    counts,
+    totalRecords,
+    data: normalized,
+    ...(clientPreferences ? { clientPreferences } : {}),
+  };
+
+  const filePath = resolveBackupFilePath(backupId);
+  if (!filePath) return { error: 'Failed to store uploaded backup.' };
+  const serialized = JSON.stringify(envelope, null, 2);
+  const tempPath = `${filePath}.tmp.${Date.now()}`;
+  fs.writeFileSync(tempPath, serialized, { encoding: 'utf-8', mode: 0o600 });
+  fs.renameSync(tempPath, filePath);
+  const stat = fs.statSync(filePath);
+  enforceBackupRetention();
+  return { meta: envelopeToMetadata(envelope, stat.size, true) };
+}
+
+export function restoreBackupById(
+  backupId: string,
+  createdBy = 'admin'
+): {
+  success: boolean;
+  error?: string;
+  restored?: BackupMetadata;
+  safetyBackup?: BackupMetadata;
+  data?: AcademyDataPayload;
+  clientPreferences?: BackupClientPreferences;
+} {
+  const found = getBackupById(backupId);
+  if (!found) {
+    return { success: false, error: 'Backup snapshot not found.' };
+  }
+  if (!found.meta.checksumVerified) {
+    return { success: false, error: 'Backup checksum verification failed. Restore aborted for safety.' };
+  }
+
+  const normalized = normalizeAcademyPayload(found.envelope.data);
+  if (!normalized) {
+    return { success: false, error: 'Backup data schema is invalid. Restore aborted.' };
+  }
+
+  const safetyBackup = createBackup({
+    label: `Safety backup before restoring ${found.meta.label}`,
+    type: 'pre-restore',
+    createdBy,
+  });
+
+  const saved = saveDatabase(normalized);
+  if (!saved) {
+    return { success: false, error: 'Failed to write restored database to disk.' };
+  }
+
+  return {
+    success: true,
+    restored: found.meta,
+    safetyBackup,
+    data: normalized,
+    clientPreferences: found.envelope.clientPreferences,
+  };
+}
+
+export function restoreBackupFromPayload(
+  payload: unknown,
+  options?: { label?: string; createdBy?: string }
+): {
+  success: boolean;
+  error?: string;
+  restored?: BackupMetadata;
+  safetyBackup?: BackupMetadata;
+  data?: AcademyDataPayload;
+  clientPreferences?: BackupClientPreferences;
+} {
+  const savedUpload = saveUploadedBackup(payload, options);
+  if (savedUpload.error || !savedUpload.meta) {
+    return { success: false, error: savedUpload.error || 'Could not validate uploaded backup.' };
+  }
+  return restoreBackupById(savedUpload.meta.id, options?.createdBy || 'admin');
+}
+
+export function getBackupStats(): BackupStats {
+  const backups = listBackups();
+  const totalSizeBytes = backups.reduce((sum, b) => sum + b.sizeBytes, 0);
+  const latestBackupAt = backups.length > 0 ? backups[0].createdAt : null;
+  const latestAuto = backups.find((b) => b.type === 'auto');
+  const currentDb = getDatabase();
+  const { counts: currentCounts, totalRecords: currentTotalRecords } = computeCounts(currentDb);
+
+  return {
+    totalBackups: backups.length,
+    totalSizeBytes,
+    latestBackupAt,
+    latestAutoBackupAt: latestAuto ? latestAuto.createdAt : null,
+    maxRetentionCount: MAX_BACKUP_RETENTION,
+    autoBackupIntervalHours: AUTO_BACKUP_INTERVAL_HOURS,
+    currentCounts,
+    currentTotalRecords,
+  };
+}
+
+export function maybeRunAutoBackup(): BackupMetadata | null {
+  try {
+    const backups = listBackups();
+    const latestAuto = backups.find((b) => b.type === 'auto');
+    if (latestAuto) {
+      const elapsedMs = Date.now() - new Date(latestAuto.createdAt).getTime();
+      if (elapsedMs < AUTO_BACKUP_INTERVAL_HOURS * 60 * 60 * 1000) {
+        return null;
+      }
+    }
+    return createBackup({
+      label: `Automatic Daily Backup (${new Date().toISOString().split('T')[0]})`,
+      type: 'auto',
+      createdBy: 'system-scheduler',
+    });
+  } catch (error) {
+    console.error('Auto-backup error:', error);
+    return null;
+  }
+}
+

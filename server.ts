@@ -184,7 +184,11 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '2mb' }));
+  const defaultJsonParser = express.json({ limit: '2mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/backups/import') return next();
+    return defaultJsonParser(req, res, next);
+  });
 
   // Search Engine & Crawler Static Direct Endpoints
   app.get('/robots.txt', (_req, res) => {
@@ -1319,6 +1323,165 @@ async function startServer() {
     }
   });
 
+  // =========================================================================
+  // COMPLETE WEBSITE BACKUP & RESTORE SYSTEM (ALL 20 MODULES)
+  // =========================================================================
+
+  app.get('/api/backups', requireAdminAuth, (_req, res) => {
+    try {
+      const backups = db.listBackups();
+      const stats = db.getBackupStats();
+      res.json({ success: true, backups, stats });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to list backups';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.post('/api/backups', requireAdminAuth, (req, res) => {
+    try {
+      const admin = (req as Request & { admin?: AdminTokenPayload }).admin;
+      const label = cleanString(req.body?.label, 120);
+      const backup = db.createBackup({
+        label: label || `Manual Backup (${new Date().toISOString().split('T')[0]})`,
+        type: 'manual',
+        createdBy: admin?.email || 'admin',
+        clientPreferences: req.body?.clientPreferences,
+      });
+      const stats = db.getBackupStats();
+      res.status(201).json({ success: true, backup, stats });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to create backup';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.post('/api/backups/export-live', requireAdminAuth, (req, res) => {
+    try {
+      const admin = (req as Request & { admin?: AdminTokenPayload }).admin;
+      const label = cleanString(req.body?.label, 120) || `Live Full Backup (${new Date().toISOString().split('T')[0]})`;
+      const envelope = db.buildLiveBackupEnvelope({
+        label,
+        type: 'manual',
+        createdBy: admin?.email || 'admin',
+        clientPreferences: req.body?.clientPreferences,
+      });
+      const safeFile = `${envelope.backupId}.json`.replace(/[^a-zA-Z0-9._-]/g, '_');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(JSON.stringify(envelope, null, 2));
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to export backup';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.post(
+    '/api/backups/import',
+    requireAdminAuth,
+    express.json({ limit: '10mb' }),
+    (req, res) => {
+      try {
+        const admin = (req as Request & { admin?: AdminTokenPayload }).admin;
+        const mode = req.body?.mode === 'restore' ? 'restore' : 'save';
+        const label = cleanString(req.body?.label, 120);
+        const backupPayload = req.body?.payload;
+
+        if (!backupPayload || typeof backupPayload !== 'object') {
+          return res.status(400).json({ success: false, error: 'Missing backup JSON payload.' });
+        }
+
+        if (mode === 'restore') {
+          const result = db.restoreBackupFromPayload(backupPayload, {
+            label: label || undefined,
+            createdBy: admin?.email || 'admin',
+          });
+          if (!result.success) {
+            return res.status(400).json({ success: false, error: result.error || 'Restore failed.' });
+          }
+          return res.json({
+            success: true,
+            mode: 'restore',
+            restored: result.restored,
+            safetyBackup: result.safetyBackup,
+            data: result.data,
+            clientPreferences: result.clientPreferences,
+            stats: db.getBackupStats(),
+          });
+        }
+
+        const saved = db.saveUploadedBackup(backupPayload, {
+          label: label || undefined,
+          createdBy: admin?.email || 'admin',
+        });
+        if (saved.error || !saved.meta) {
+          return res.status(400).json({ success: false, error: saved.error || 'Invalid backup file.' });
+        }
+        return res.status(201).json({
+          success: true,
+          mode: 'save',
+          backup: saved.meta,
+          stats: db.getBackupStats(),
+        });
+      } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : 'Failed to import backup';
+        res.status(500).json({ success: false, error: msg });
+      }
+    }
+  );
+
+  app.get('/api/backups/:id/download', requireAdminAuth, (req, res) => {
+    try {
+      const found = db.getBackupById(req.params.id);
+      if (!found) {
+        return res.status(404).json({ success: false, error: 'Backup snapshot not found.' });
+      }
+      const safeFile = `${found.meta.id}.json`.replace(/[^a-zA-Z0-9._-]/g, '_');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(JSON.stringify(found.envelope, null, 2));
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to download backup';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.post('/api/backups/:id/restore', requireAdminAuth, (req, res) => {
+    try {
+      const admin = (req as Request & { admin?: AdminTokenPayload }).admin;
+      const result = db.restoreBackupById(req.params.id, admin?.email || 'admin');
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error || 'Failed to restore backup.' });
+      }
+      res.json({
+        success: true,
+        restored: result.restored,
+        safetyBackup: result.safetyBackup,
+        data: result.data,
+        clientPreferences: result.clientPreferences,
+        stats: db.getBackupStats(),
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to restore backup';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  app.delete('/api/backups/:id', requireAdminAuth, (req, res) => {
+    try {
+      const deleted = db.deleteBackup(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: 'Backup snapshot not found.' });
+      }
+      res.json({ success: true, stats: db.getBackupStats() });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to delete backup';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
   // Google AdSense ads.txt Dedicated Endpoint
   app.get('/ads.txt', (_req, res) => {
     const pubId = process.env.VITE_GOOGLE_ADSENSE_PUB_ID || 'pub-7550936944889241';
@@ -1524,6 +1687,21 @@ Respond ONLY with valid JSON.`;
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
+  }
+
+  // Run automatic daily backup check on startup and every 6 hours
+  const initialAuto = db.maybeRunAutoBackup();
+  if (initialAuto) {
+    console.log(`[Backup] Automatic daily snapshot created: ${initialAuto.id}`);
+  }
+  const autoBackupTimer = setInterval(() => {
+    const created = db.maybeRunAutoBackup();
+    if (created) {
+      console.log(`[Backup] Scheduled snapshot created: ${created.id}`);
+    }
+  }, 6 * 60 * 60 * 1000);
+  if (typeof autoBackupTimer.unref === 'function') {
+    autoBackupTimer.unref();
   }
 
   app.listen(PORT, '0.0.0.0', () => {

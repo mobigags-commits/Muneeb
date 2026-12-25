@@ -580,3 +580,86 @@ export interface AcademyDataPayload {
   lastUpdated: string;
 }
 
+export type BackupType = 'manual' | 'auto' | 'pre-restore' | 'pre-reset' | 'uploaded';
+
+export interface BackupClientPreferences {
+  theme?: 'dark' | 'light';
+  language?: Language;
+  cookieConsent?: string | null;
+  customCoursePlan?: {
+    courseIds: string[];
+    preferredShift: string;
+    customNotes: string;
+  } | null;
+  securityPrefs?: {
+    twoFactorEnabled: boolean;
+    localLockConfigured: boolean;
+    updatedAt?: string;
+  } | null;
+  appFeePaid?: boolean;
+}
+
+export interface BackupCounts {
+  courses: number;
+  teachers: number;
+  branches: number;
+  students: number;
+  payments: number;
+  announcements: number;
+  blogPosts: number;
+  certificates: number;
+  ztProducts: number;
+  matrimonialProfiles: number;
+  adCampaigns: number;
+  referrals: number;
+  affiliatePartners: number;
+  socialAccounts: number;
+  applications: number;
+  contactMessages: number;
+  donations: number;
+  subscribers: number;
+  walletTransactions: number;
+}
+
+export interface BackupMetadata {
+  id: string;
+  filename: string;
+  label: string;
+  type: BackupType;
+  version: string;
+  createdAt: string;
+  createdBy: string;
+  checksum: string;
+  checksumVerified?: boolean;
+  sizeBytes: number;
+  totalRecords: number;
+  counts: BackupCounts;
+  hasClientPreferences: boolean;
+}
+
+export interface BackupStats {
+  totalBackups: number;
+  totalSizeBytes: number;
+  latestBackupAt: string | null;
+  latestAutoBackupAt: string | null;
+  maxRetentionCount: number;
+  autoBackupIntervalHours: number;
+  currentCounts: BackupCounts;
+  currentTotalRecords: number;
+}
+
+export interface BackupEnvelope {
+  format: 'shaheen-al-zaitoon-full-backup';
+  version: string;
+  backupId: string;
+  label: string;
+  type: BackupType;
+  createdAt: string;
+  createdBy: string;
+  checksum: string;
+  counts: BackupCounts;
+  totalRecords: number;
+  data: AcademyDataPayload;
+  clientPreferences?: BackupClientPreferences;
+}
+
